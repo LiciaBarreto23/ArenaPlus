@@ -1,15 +1,15 @@
-// Épico 2 — Reservas do Usuário (US04–US07): o atleta cria, consulta, atualiza e cancela as próprias reservas.
+// Reservas do Usuário
 const express = require('express');
 const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');
 const { fechamentoMin } = require('./quadras');
 const { agora, horaEmMin, minEmHora, dataValida, emMin, somarMin, somarDias } = require('./tempo');
 
-const ANTECEDENCIA_MIN = 12 * 60;      // US06: cancelar/alterar com no mínimo 12 h de antecedência
-const DURACOES = [60, 120, 180, 240];          // locação de hora em hora (1 h a 4 h)
+const ANTECEDENCIA_MIN = 12 * 60;      
+const DURACOES = [60, 120, 180, 240];          
 const MAX_DIAS_ANTECEDENCIA = 90;
-const ATIVAS = "('pendente','confirmada')";          // reservas que ainda podem mudar
-const OCUPAM = "('pendente','confirmada','em_andamento')"; // reservas que ocupam o horário
+const ATIVAS = "('pendente','confirmada')";         
+const OCUPAM = "('pendente','confirmada','em_andamento')"; 
 
 const router = express.Router();
 router.use(exigirAuth, exigirPerfil('usuario'));
@@ -17,7 +17,6 @@ router.use(exigirAuth, exigirPerfil('usuario'));
 const dinheiro = (v) => Math.round(Number(v) * 100) / 100;
 const minutosAte = (inicio) => emMin(inicio) - emMin(agora());
 
-/** Reservas cujo horário já passou deixam de ficar "em aberto". */
 const encerrarVencidas = () =>
   db.prepare(`UPDATE reserva SET status = 'concluida' WHERE status IN ${ATIVAS} AND fim <= ?`).run(agora());
 
@@ -49,10 +48,7 @@ const minha = (req) => db.prepare(`${SELECT} WHERE r.id = ? AND r.cliente_id = ?
 const naoEncontrada = (res) => res.status(404).json({ mensagem: 'Reserva não encontrada.' });
 const recusar = (res, status, mensagem, erros) => res.status(status).json({ mensagem, ...(erros && { erros }) });
 
-/**
- * Valida os dados de horário e calcula início, fim e valor. Usado ao criar e ao alterar.
- * `ignorarId` exclui a própria reserva da checagem de conflito durante uma alteração.
- */
+// Validação
 function validarHorario(b, usuarioId, ignorarId = 0) {
   const e = {};
   const quadra = db.prepare('SELECT * FROM quadra WHERE id = ? AND ativa = 1').get(Number(b.quadraId));
@@ -100,7 +96,7 @@ function validarHorario(b, usuarioId, ignorarId = 0) {
   return { e: {}, dados: { quadraId: quadra.id, modalidadeId, inicio, fim, valor: dinheiro((quadra.preco_hora * duracao) / 60) } };
 }
 
-/* ---------- Consultar (US07) ---------- */
+// Consultar
 router.get('/', (req, res) => {
   encerrarVencidas();
   const escopo = String(req.query.escopo || 'todas');
@@ -128,8 +124,7 @@ router.get('/:id', (req, res) => {
   return r ? res.json({ reserva: formatar(r) }) : naoEncontrada(res);
 });
 
-/* ---------- Criar (US05) ---------- */
-// A checagem de conflito e a gravação acontecem na mesma transação (risco R3: duas pessoas no mesmo horário).
+// Criar reserva
 const criar = db.transaction((b, usuario) => {
   const v = validarHorario(b, usuario.id);
   if (Object.keys(v.e).length) return v;
@@ -148,7 +143,7 @@ router.post('/', (req, res) => {
   res.status(201).json({ reserva: formatar(minha(req)), mensagem: 'Reserva criada! Confirme sua presença até o dia do jogo.' });
 });
 
-/* ---------- Atualizar dados / status ---------- */
+// Atualizar dados / status 
 const alterar = db.transaction((atual, b, usuario) => {
   const novo = {
     quadraId: b.quadraId ?? atual.quadra_id, modalidadeId: b.modalidadeId ?? atual.modalidade_id,
@@ -189,7 +184,7 @@ router.patch('/:id', (req, res) => {
   res.json({ reserva: formatar(minha(req)), mensagem: mudaDados ? 'Reserva atualizada.' : 'Presença confirmada!' });
 });
 
-/* ---------- Cancelar (US06) ---------- */
+// Cancelar
 router.delete('/:id', (req, res) => {
   encerrarVencidas();
   const atual = minha(req);

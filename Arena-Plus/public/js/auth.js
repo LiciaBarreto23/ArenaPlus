@@ -1,5 +1,5 @@
 (() => {
-  /* Ícones (sprite injetado uma vez para as duas telas) */
+  /* Ícones */
   const sym = (id, d) => `<symbol id="i-${id}" viewBox="0 0 24 24">${d}</symbol>`;
   document.body.insertAdjacentHTML('afterbegin', `<svg class="sprite" aria-hidden="true">${[
     sym('user', '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>'),
@@ -12,7 +12,7 @@
     sym('arrow', '<path d="M5 12h14m-6-6 6 6-6 6"/>'),
   ].join('')}</svg>`);
 
-  /* Mostrar / ocultar senha */
+  /* Mostrar/ocultar senha */
   document.querySelectorAll('.olho').forEach((b) => b.addEventListener('click', () => {
     const input = b.parentElement.querySelector('input');
     const mostrar = input.type === 'password';

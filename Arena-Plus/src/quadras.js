@@ -1,6 +1,4 @@
-// US19 — Gestão de Quadras (CRUD do administrador) + consulta de arenas, quadras e disponibilidade para os demais perfis.
-// Cada quadra pertence a uma arena (o administrador que a cadastrou; o nome vem de usuario.nome_arena).
-// O administrador só enxerga e altera as quadras da própria arena.
+// US19 — Gestão de Quadras (CRUD do administrador)
 const express = require('express');
 const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');
@@ -9,7 +7,7 @@ const { agora, horaEmMin, HORA_RE, dataValida, somarDias } = require('./tempo');
 const router = express.Router();
 const soAdmin = [exigirAuth, exigirPerfil('administrador')];
 
-/** Fechamento '00:00' significa meia-noite (fim do dia). */
+
 const fechamentoMin = (h) => (h === '00:00' ? 1440 : horaEmMin(h));
 const dinheiro = (v) => Math.round(Number(v) * 100) / 100;
 
@@ -31,7 +29,7 @@ function formatar(q, { admin = false } = {}) {
   return o;
 }
 
-/* ---------- Validação ---------- */
+// Validação 
 function validarQuadra(b) {
   const e = {};
   const nome = String(b.nome ?? '').trim().replace(/\s+/g, ' ');
@@ -77,14 +75,13 @@ const salvarModalidades = (quadraId, ids) => {
 };
 
 const buscar = (id) => db.prepare('SELECT * FROM quadra WHERE id = ?').get(Number(id));
-/** Quadra da arena do administrador logado (de outra arena = não encontrada). */
 const daMinhaArena = (req) => {
   const q = buscar(req.params.id);
   return q && q.arena_id === req.usuario.id ? q : undefined;
 };
 const naoEncontrada = (res) => res.status(404).json({ mensagem: 'Quadra não encontrada.' });
 
-/* ---------- Modalidades ---------- */
+// Modalidades  
 router.get('/modalidades', exigirAuth, (_req, res) => {
   res.json({ modalidades: db.prepare('SELECT id, nome FROM modalidade WHERE ativo = 1 ORDER BY nome').all() });
 });
@@ -102,10 +99,9 @@ router.post('/modalidades', ...soAdmin, (req, res) => {
   res.status(201).json({ modalidade: { id: lastInsertRowid, nome } });
 });
 
-/* ---------- Arenas (para o atleta escolher onde jogar) ---------- */
+// Arenas
 const OCUPAM = "('pendente','confirmada','em_andamento')";
 
-/** Arenas com pelo menos uma quadra ativa, em ordem alfabética. */
 router.get('/arenas', exigirAuth, (_req, res) => {
   const arenas = db.prepare(`
     SELECT u.id, COALESCE(NULLIF(TRIM(u.nome_arena), ''), u.nome) AS nome, COUNT(q.id) AS quadras
@@ -116,10 +112,7 @@ router.get('/arenas', exigirAuth, (_req, res) => {
   res.json({ arenas });
 });
 
-/**
- * Agenda de uma arena (US04): quadras ativas + horários ocupados num intervalo de dias.
- * Alimenta o calendário semanal do atleta. Não expõe quem reservou.
- */
+// Agenda de uma arena 
 router.get('/arenas/:id/agenda', exigirAuth, (req, res) => {
   const arena = db.prepare(`SELECT id, COALESCE(NULLIF(TRIM(nome_arena), ''), nome) AS nome FROM usuario
                             WHERE id = ? AND perfil = 'administrador' AND ativo = 1`).get(Number(req.params.id));
@@ -152,7 +145,7 @@ router.get('/arenas/:id/agenda', exigirAuth, (req, res) => {
   });
 });
 
-/* ---------- Quadras: consultar / listar ---------- */
+// Quadras: consultar / listar
 router.get('/quadras', exigirAuth, (req, res) => {
   const admin = req.usuario.perfil === 'administrador';
   const where = [], args = [];
@@ -182,7 +175,6 @@ router.get('/quadras/:id', exigirAuth, (req, res) => {
   res.json({ quadra: formatar(q, { admin }) });
 });
 
-/** Horários ocupados de uma quadra num dia (US04). Não expõe quem reservou. */
 router.get('/quadras/:id/disponibilidade', exigirAuth, (req, res) => {
   const q = buscar(req.params.id);
   if (!q || !q.ativa) return naoEncontrada(res);
@@ -206,7 +198,7 @@ router.get('/quadras/:id/disponibilidade', exigirAuth, (req, res) => {
   });
 });
 
-/* ---------- Quadras: cadastrar / editar / desativar / remover (administrador) ---------- */
+// Quadras
 router.post('/quadras', ...soAdmin, (req, res) => {
   const { e, dados: d } = validarQuadra(req.body ?? {});
   if (!e.nome && nomeEmUso(req.usuario.id, d.nome)) e.nome = 'Já existe uma quadra com este nome na sua arena.';

@@ -1,4 +1,3 @@
-/* US19 — Gestão de quadras (administrador): cadastrar, listar, editar, desativar/reativar e remover. */
 (async () => {
   const { h, ico, api, moeda, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar } = window.Arena;
   if (!(await iniciar({ perfil: 'administrador', pagina: 'quadras' }))) return;
