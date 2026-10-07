@@ -36,7 +36,7 @@ function emitirSessao(res, u) {
   });
 }
 
-/* ---------- Middlewares reutilizáveis (controle de acesso por perfil) ---------- */
+//  Middlewares reutilizáveis
 function exigirAuth(req, res, next) {
   try {
     const { sub } = jwt.verify(req.cookies[COOKIE] || '', SECRET);
@@ -53,7 +53,7 @@ const exigirPerfil = (...perfis) => (req, res, next) =>
     ? next()
     : res.status(403).json({ mensagem: 'Você não tem permissão para acessar este recurso.' });
 
-/* ---------- Validação ---------- */
+// Validação
 function validarCadastro(b) {
   const e = {};
   const tipo = b.tipo;
@@ -86,7 +86,7 @@ function validarCadastro(b) {
   return { e, dados: { tipo, nome, email, telefone, senha, nomeArena } };
 }
 
-/* ---------- Rotas ---------- */
+// Rotas
 const router = express.Router();
 const limite = (max, janelaMin, mensagem, extra = {}) =>
   rateLimit({ windowMs: janelaMin * 60 * 1000, limit: max, standardHeaders: true, legacyHeaders: false,

@@ -9,8 +9,6 @@ const db = new Database(process.env.DB_FILE || path.join(dir, 'arena.db'));
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
-// Tabelas conforme a modelagem da Sprint II (seção 7 do documento).
-// Datas/horas são gravadas no horário local da arena, no formato 'AAAA-MM-DD HH:MM'.
 db.exec(`
   CREATE TABLE IF NOT EXISTS usuario (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,8 +81,6 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS ix_bloqueio_quadra_inicio ON bloqueio_horario (quadra_id, inicio);
 `);
 
-// Migração: bancos criados antes do vínculo quadra → arena ganham a coluna, e as quadras
-// existentes passam para a arena do primeiro administrador.
 if (!db.prepare('PRAGMA table_info(quadra)').all().some((c) => c.name === 'arena_id')) {
   db.exec('ALTER TABLE quadra ADD COLUMN arena_id INTEGER REFERENCES usuario(id)');
 }
@@ -93,8 +89,6 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS ix_quadra_arena ON quadra (arena_id);
 `);
 
-// Locação de hora em hora: quadras antigas com horário quebrado são ajustadas para horas cheias
-// (abertura arredonda para cima, fechamento para baixo).
 for (const q of db.prepare("SELECT id, hora_abertura a, hora_fechamento f FROM quadra WHERE substr(hora_abertura,4,2) <> '00' OR substr(hora_fechamento,4,2) <> '00'").all()) {
   const h = (t) => Number(t.slice(0, 2));
   const a = `${String(Math.min(h(q.a) + 1, 23)).padStart(2, '0')}:00`;
@@ -102,7 +96,6 @@ for (const q of db.prepare("SELECT id, hora_abertura a, hora_fechamento f FROM q
   db.prepare('UPDATE quadra SET hora_abertura = ?, hora_fechamento = ? WHERE id = ?').run(q.a.slice(3) === '00' ? q.a : a, f, q.id);
 }
 
-// Modalidades iniciais (o administrador pode adicionar outras pela tela de quadras).
 const semear = db.prepare('INSERT OR IGNORE INTO modalidade (nome) VALUES (?)');
 for (const m of ['Futebol Society', 'Futsal', 'Vôlei', 'Vôlei de Praia', 'Beach Tennis', 'Futevôlei', 'Tênis', 'Padel', 'Basquete'])
   semear.run(m);

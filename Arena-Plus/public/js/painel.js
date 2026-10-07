@@ -5,7 +5,7 @@ const el = (id) => document.getElementById(id);
   const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
   if (!r.ok) return (location.href = '/login');
   const { usuario: u, inicio } = await r.json();
-  if (inicio && inicio !== '/painel') return location.replace(inicio); // atleta e administrador têm tela própria
+  if (inicio && inicio !== '/painel') return location.replace(inicio);
   el('saudacao').textContent = `Olá, ${u.nome.split(' ')[0]}`;
   const linhas = [['Perfil', PERFIS[u.perfil]], ['E-mail', u.email], ['Telefone', u.telefone]];
   if (u.nomeArena) linhas.push(['Arena', u.nomeArena]);
