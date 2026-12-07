@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR" class="carregando">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Funcionários · Arena+</title>
+  <link rel="icon" href="/img/logoA.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="lado"></aside>
+    <div>
+      <header class="topo"></header>
+      <main class="pagina">
+        <div class="cab">
+          <div>
+            <h1>Funcionários</h1>
+            <p>Convide sua equipe pelo e-mail. O funcionário termina o cadastro sozinho, na tela de cadastro do site.</p>
+          </div>
+          <div class="acoes"><button class="btn terra" id="novo" type="button"><svg class="ico p"><use href="#i-plus"/></svg>Novo funcionário</button></div>
+        </div>
+
+        <div class="aviso convite-link">
+          <svg class="ico"><use href="#i-send"/></svg>
+          <span>Depois de convidar, envie este link para o funcionário criar a conta com o e-mail convidado:
+            <b id="link-cadastro"></b></span>
+          <button class="btn claro sm" type="button" id="copiar"><svg class="ico p"><use href="#i-copy"/></svg>Copiar link</button>
+        </div>
+
+        <div class="barra">
+          <label class="busca"><svg class="ico p"><use href="#i-search"/></svg>
+            <input id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar funcionários"></label>
+          <div class="filtro" role="group" aria-label="Filtrar por situação">
+            <button type="button" data-status="todos" aria-pressed="true">Todos</button>
+            <button type="button" data-status="ativo" aria-pressed="false">Ativos</button>
+            <button type="button" data-status="inativo" aria-pressed="false">Inativos</button>
+            <button type="button" data-status="pendente" aria-pressed="false">Aguardando cadastro</button>
+          </div>
+          <span class="contagem" id="contagem" aria-live="polite"></span>
+        </div>
+
+        <div id="lista" aria-busy="true"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Convidar funcionário -->
+  <dialog id="dlg-novo" class="pequeno" aria-labelledby="dn-tit">
+    <form id="f-novo" novalidate>
+      <div class="dcab">
+        <div><h3 id="dn-tit">Novo funcionário</h3>
+          <p>Informe o e-mail do funcionário. Ele usa esse e-mail na tela de cadastro e completa nome, telefone e senha.</p></div>
+        <button class="icone" type="button" data-fechar aria-label="Fechar"><svg class="ico p"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dcorpo">
+        <p class="alerta" role="alert" tabindex="-1" hidden></p>
+        <div class="campo"><label for="n-email">E-mail do funcionário</label>
+          <input class="ctl" id="n-email" name="email" type="email" autocomplete="off" placeholder="funcionario@email.com">
+          <p class="erro" data-erro="email"></p></div>
+      </div>
+      <div class="drodape">
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+        <button class="btn" type="submit" id="n-salvar"><svg class="ico p"><use href="#i-mail"/></svg>Cadastrar convite</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Editar funcionário / convite -->
+  <dialog id="dlg-editar" class="pequeno" aria-labelledby="de-tit">
+    <form id="f-editar" novalidate>
+      <div class="dcab">
+        <div><h3 id="de-tit">Editar funcionário</h3><p id="de-sub"></p></div>
+        <button class="icone" type="button" data-fechar aria-label="Fechar"><svg class="ico p"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dcorpo">
+        <p class="alerta" role="alert" tabindex="-1" hidden></p>
+        <div class="campo" id="de-campo-nome"><label for="de-nome">Nome completo</label>
+          <input class="ctl" id="de-nome" name="nome" autocomplete="off"><p class="erro" data-erro="nome"></p></div>
+        <div class="campo"><label for="de-email">E-mail</label>
+          <input class="ctl" id="de-email" name="email" type="email" autocomplete="off"><p class="erro" data-erro="email"></p>
+          <p class="dica" id="de-dica-email"></p></div>
+        <div class="campo" id="de-campo-tel"><label for="de-tel">Telefone</label>
+          <input class="ctl" id="de-tel" name="telefone" type="tel" placeholder="(11) 98765-4321"><p class="erro" data-erro="telefone"></p></div>
+      </div>
+      <div class="drodape">
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+        <button class="btn" type="submit" id="de-salvar">Salvar alterações</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/funcionarios.js"></script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR" class="carregando">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · Arena+</title>
+  <link rel="icon" href="/img/logoA.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="lado"></aside>
+    <div>
+      <header class="topo"></header>
+      <main class="pagina">
+        <div class="cab">
+          <div>
+            <h1>Visão Geral Estratégica</h1>
+            <p>Acompanhe os principais indicadores de desempenho da sua arena.</p>
+          </div>
+          <div class="acoes">
+            <label class="sr" for="periodo">Período</label>
+            <select class="ctl seletor-periodo" id="periodo"></select>
+          </div>
+        </div>
+        <p class="periodo-desc" id="periodo-desc"></p>
+
+        <!-- Indicadores principais (US17) -->
+        <div class="kpis" id="kpis" aria-busy="true">
+          <div class="kpi"><div class="kpi-topo"><span class="kpi-ico"><svg class="ico"><use href="#i-money"/></svg></span><span class="delta" id="d-fat"></span></div>
+            <small>Valores movimentados</small><b id="k-fat">—</b><span class="kpi-sub" id="s-fat"></span></div>
+          <div class="kpi"><div class="kpi-topo"><span class="kpi-ico"><svg class="ico"><use href="#i-cal"/></svg></span><span class="delta" id="d-res"></span></div>
+            <small>Total de aluguéis</small><b id="k-res">—</b><span class="kpi-sub" id="s-res"></span></div>
+          <div class="kpi"><div class="kpi-topo"><span class="kpi-ico"><svg class="ico"><use href="#i-court"/></svg></span><span class="delta" id="d-ocu"></span></div>
+            <small>Taxa de ocupação</small><b id="k-ocu">—</b><span class="kpi-sub" id="s-ocu"></span></div>
+          <div class="kpi"><div class="kpi-topo"><span class="kpi-ico alerta"><svg class="ico"><use href="#i-x"/></svg></span><span class="delta" id="d-can"></span></div>
+            <small>Taxa de cancelamento</small><b id="k-can">—</b><span class="kpi-sub" id="s-can"></span></div>
+        </div>
+
+        <div class="dash-grade">
+          <section class="painel-dash largo" aria-labelledby="t-horas">
+            <div class="painel-cab"><h2 id="t-horas">Demanda por horário</h2><span class="painel-nota" id="n-pico"></span></div>
+            <p class="painel-sub">Horas reservadas em cada faixa de horário no período.</p>
+            <div class="grafico-colunas" id="g-horas"></div>
+            <details class="ver-tabela"><summary>Ver dados em tabela</summary><div id="t-g-horas"></div></details>
+          </section>
+
+          <section class="painel-dash" aria-labelledby="t-mod">
+            <div class="painel-cab"><h2 id="t-mod">Modalidades</h2></div>
+            <p class="painel-sub">Participação nos aluguéis do período.</p>
+            <div class="barras-h" id="g-mod"></div>
+          </section>
+
+          <section class="painel-dash largo" aria-labelledby="t-dia">
+            <div class="painel-cab"><h2 id="t-dia">Valores por dia</h2><span class="painel-nota" id="n-dia"></span></div>
+            <p class="painel-sub">Soma dos aluguéis de cada dia (inclui reservas futuras do período).</p>
+            <div class="grafico-colunas finas" id="g-dia"></div>
+            <details class="ver-tabela"><summary>Ver dados em tabela</summary><div id="t-g-dia"></div></details>
+          </section>
+
+          <section class="painel-dash" aria-labelledby="t-quad">
+            <div class="painel-cab"><h2 id="t-quad">Ocupação por quadra</h2></div>
+            <p class="painel-sub">Horas reservadas ÷ horas de funcionamento.</p>
+            <div class="barras-h" id="g-quad"></div>
+          </section>
+
+          <section class="painel-dash inteiro" aria-labelledby="t-ativ">
+            <div class="painel-cab"><h2 id="t-ativ">Atividades recentes</h2><a href="/admin/reservas">Ver reservas</a></div>
+            <div id="atividades" class="atividades"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div class="dica-flutuante" id="tip" role="tooltip" hidden></div>
+  <script src="/js/app.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

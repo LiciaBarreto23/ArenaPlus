@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR" class="carregando">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mensagens · Arena+</title>
+  <link rel="icon" href="/img/logoA.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-perfil="usuario">
+  <div class="app">
+    <aside class="lado"></aside>
+    <div>
+      <header class="topo"></header>
+      <main class="pagina">
+        <div class="cab">
+          <div>
+            <h1>Mensagens</h1>
+            <p>Converse com a equipe das arenas sobre dúvidas, horários e suas reservas.</p>
+          </div>
+        </div>
+
+        <div class="chat-app" id="chat-app">
+          <aside class="chat-lista" aria-labelledby="t-conversas">
+            <div class="chat-lista-topo">
+              <h2 id="t-conversas">Conversas</h2>
+              <button class="btn terra sm" type="button" id="nova"><svg class="ico p"><use href="#i-plus"/></svg>Nova conversa</button>
+            </div>
+            <label class="busca"><svg class="ico p"><use href="#i-search"/></svg>
+              <input id="busca" type="search" placeholder="Buscar arena" aria-label="Buscar conversas"></label>
+            <div id="conversas" class="conversas" role="list" aria-busy="true"></div>
+            <p class="retencao" id="retencao"></p>
+          </aside>
+
+          <section class="chat-painel" id="painel" aria-live="polite">
+            <div class="chat-vazio" id="chat-vazio">
+              <svg class="ico"><use href="#i-chat"/></svg>
+              <b>Escolha uma conversa</b>
+              <span>Ou comece uma nova conversa com uma arena.</span>
+            </div>
+            <div class="chat-aberto" id="chat-aberto" hidden>
+              <header class="chat-cab">
+                <button class="icone voltar" type="button" id="voltar" aria-label="Voltar para a lista"><svg class="ico p"><use href="#i-chev-l"/></svg></button>
+                <span class="avatar-mini" id="chat-avatar"></span>
+                <div class="chat-quem"><b id="chat-nome"></b><small id="chat-sub"></small></div>
+              </header>
+              <div class="chat-reserva" id="chat-reserva" hidden></div>
+              <div class="chat-msgs" id="chat-msgs" role="log" aria-label="Mensagens"></div>
+              <form class="chat-envio" id="f-envio" novalidate>
+                <textarea id="texto" rows="1" maxlength="1000" placeholder="Digite sua mensagem…" aria-label="Mensagem"></textarea>
+                <button class="btn enviar" type="submit" id="enviar" aria-label="Enviar"><svg class="ico"><use href="#i-send"/></svg></button>
+              </form>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Nova conversa (cliente escolhe a arena) -->
+  <dialog id="dlg-nova" class="pequeno" aria-labelledby="dn-tit">
+    <form id="f-nova" novalidate>
+      <div class="dcab">
+        <div><h3 id="dn-tit">Nova conversa</h3><p>Fale com a equipe de uma arena: dúvidas, horários ou sua reserva.</p></div>
+        <button class="icone" type="button" data-fechar aria-label="Fechar"><svg class="ico p"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dcorpo">
+        <p class="alerta" role="alert" tabindex="-1" hidden></p>
+        <div class="campo"><label for="nv-arena">Arena</label><select class="ctl" id="nv-arena" name="arenaId"></select><p class="erro" data-erro="arenaId"></p></div>
+      </div>
+      <div class="drodape">
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+        <button class="btn" type="submit" id="nv-salvar">Abrir conversa</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/mensagens.js"></script>
+</body>
+</html>

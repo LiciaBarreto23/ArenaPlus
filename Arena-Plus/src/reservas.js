@@ -49,9 +49,11 @@ const naoEncontrada = (res) => res.status(404).json({ mensagem: 'Reserva não en
 const recusar = (res, status, mensagem, erros) => res.status(status).json({ mensagem, ...(erros && { erros }) });
 
 // Validação
-function validarHorario(b, usuarioId, ignorarId = 0) {
+// opts.arenaId: só quadras dessa arena (equipe). opts.balcao: aceita a hora em andamento (cliente chegou na hora).
+function validarHorario(b, usuarioId, ignorarId = 0, opts = {}) {
   const e = {};
-  const quadra = db.prepare('SELECT * FROM quadra WHERE id = ? AND ativa = 1').get(Number(b.quadraId));
+  const arenaId = opts.arenaId ?? null;
+  const quadra = db.prepare('SELECT * FROM quadra WHERE id = ? AND ativa = 1 AND (? IS NULL OR arena_id = ?)').get(Number(b.quadraId), arenaId, arenaId);
   if (!quadra) e.quadraId = 'Selecione uma quadra disponível.';
 
   const modalidadeId = Number(b.modalidadeId);
@@ -79,13 +81,13 @@ function validarHorario(b, usuarioId, ignorarId = 0) {
 
   const inicio = `${data} ${minEmHora(ini)}`;
   const fim = somarMin(inicio, duracao);
-  if (inicio <= agora()) return { e: { horaInicio: 'Este horário já passou. Escolha outro.' } };
+  if (opts.balcao ? fim <= agora() : inicio <= agora()) return { e: { horaInicio: 'Este horário já passou. Escolha outro.' } };
 
   const choque = db.prepare(`
     SELECT q.nome FROM reserva r JOIN quadra q ON q.id = r.quadra_id
     WHERE r.cliente_id = ? AND r.id <> ? AND r.status IN ${OCUPAM} AND r.inicio < ? AND r.fim > ?`)
     .get(usuarioId, ignorarId, fim, inicio);
-  if (choque) return { e: { horaInicio: `Você já tem uma reserva neste horário (${choque.nome}).` }, status: 409 };
+  if (choque) return { e: { horaInicio: `${opts.arenaId ? 'O cliente já tem' : 'Você já tem'} uma reserva neste horário (${choque.nome}).` }, status: 409 };
 
   const conflito = db.prepare(`
     SELECT 1 FROM reserva WHERE quadra_id = ? AND id <> ? AND status IN ${OCUPAM} AND inicio < ? AND fim > ?
@@ -197,4 +199,4 @@ router.delete('/:id', (req, res) => {
   res.json({ reserva: formatar(minha(req)), mensagem: 'Reserva cancelada.' });
 });
 
-module.exports = { router };
+module.exports = { router, validarHorario, DURACOES, OCUPAM };

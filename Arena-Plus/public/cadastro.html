@@ -14,6 +14,7 @@
       <div class="topo">
         <img class="logo-lateral" src="/img/logoBranca.svg" alt="Arena+">
         <span class="etiqueta" data-para="administrador">GESTOR PRO</span>
+        <span class="etiqueta" data-para="funcionario">EQUIPE</span>
       </div>
 
       <div class="pilha">
@@ -25,6 +26,10 @@
         <div data-para="administrador">
           <h2>Potencialize sua operação esportiva.</h2>
           <p>Controle de locações, agenda unificada, automação financeira e presença digital exclusiva para sua arena em minutos.</p>
+        </div>
+        <div data-para="funcionario">
+          <h2>Bem-vindo à equipe.</h2>
+          <p>Use o e-mail em que a arena te convidou para criar seu acesso e acompanhar a operação do dia a dia.</p>
         </div>
       </div>
       <small>Arena+ Tecnologia Esportiva</small>
@@ -42,11 +47,17 @@
           <h1>Cadastro de Administrador</h1>
           <p class="sub">Cadastre sua arena e comece a gerenciar reservas.</p>
         </div>
+        <div data-para="funcionario">
+          <p class="sobretitulo">EQUIPE DA ARENA</p>
+          <h1>Cadastro de Funcionário</h1>
+          <p class="sub">Informe o e-mail em que a arena te convidou.</p>
+        </div>
       </div>
 
       <div class="abas" role="tablist" aria-label="Tipo de conta">
         <button type="button" role="tab" data-tipo="atleta" aria-selected="true"><svg class="ico"><use href="#i-user"/></svg>Atleta</button>
         <button type="button" role="tab" data-tipo="administrador" aria-selected="false"><svg class="ico"><use href="#i-shield"/></svg>Administrador</button>
+        <button type="button" role="tab" data-tipo="funcionario" aria-selected="false"><svg class="ico"><use href="#i-badge"/></svg>Funcionário</button>
       </div>
 
       <div class="pilha">
@@ -58,7 +69,8 @@
             <p class="erro" data-erro="nome"></p></div>
           <div class="campo"><label for="a-email">E-mail</label>
             <div class="entrada"><svg class="ico"><use href="#i-mail"/></svg><input id="a-email" name="email" type="email" autocomplete="email" placeholder="seuemail@exemplo.com"></div>
-            <p class="erro" data-erro="email"></p></div>
+            <p class="erro" data-erro="email"></p>
+            <p class="aviso-convite" hidden></p></div>
           <div class="campo"><label for="a-tel">WhatsApp / Celular</label>
             <div class="entrada"><svg class="ico"><use href="#i-phone"/></svg><input id="a-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel" data-mascara="telefone" placeholder="(11) 98765-4321"></div>
             <p class="erro" data-erro="telefone"></p></div>
@@ -100,6 +112,37 @@
           <label class="termos"><input type="checkbox" name="aceitouTermos"><span>Concordo com os <a href="#">Termos de Uso</a> e as <a href="#">Políticas de Privacidade</a> corporativas do Arena+.</span></label>
           <p class="erro" data-erro="aceitouTermos"></p>
           <button class="botao" type="submit">Cadastrar minha arena <svg class="ico"><use href="#i-arrow"/></svg></button>
+        </form>
+
+        <!-- FUNCIONÁRIO: 1) confere o convite pelo e-mail  2) completa nome, telefone e senha -->
+        <form data-para="funcionario" data-tipo="funcionario" data-api="/api/auth/register" data-etapa="email" novalidate>
+          <p class="alerta" role="alert" hidden></p>
+          <div class="campo"><label for="f-email">E-mail convidado</label>
+            <div class="entrada"><svg class="ico"><use href="#i-mail"/></svg><input id="f-email" name="email" type="email" autocomplete="email" placeholder="O e-mail que a arena cadastrou"></div>
+            <p class="erro" data-erro="email"></p></div>
+          <p class="convite-ok" hidden><svg class="ico"><use href="#i-check"/></svg><span>Convite da <b class="f-arena"></b> encontrado.</span>
+            <button type="button" class="trocar">Trocar e-mail</button></p>
+
+          <div class="etapa-dados" hidden>
+            <div class="campo"><label for="f-nome">Nome completo</label>
+              <div class="entrada"><svg class="ico"><use href="#i-user"/></svg><input id="f-nome" name="nome" autocomplete="name" placeholder="Ex: João da Silva"></div>
+              <p class="erro" data-erro="nome"></p></div>
+            <div class="campo"><label for="f-tel">Telefone / WhatsApp</label>
+              <div class="entrada"><svg class="ico"><use href="#i-phone"/></svg><input id="f-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel" data-mascara="telefone" placeholder="(11) 98765-4321"></div>
+              <p class="erro" data-erro="telefone"></p></div>
+            <div class="duas">
+              <div class="campo"><label for="f-senha">Senha</label>
+                <div class="entrada"><svg class="ico"><use href="#i-lock"/></svg><input id="f-senha" name="senha" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                  <button type="button" class="olho" aria-label="Mostrar senha"><svg class="ico"><use href="#i-eye"/></svg></button></div>
+                <p class="erro" data-erro="senha"></p></div>
+              <div class="campo"><label for="f-conf">Confirmar senha</label>
+                <div class="entrada"><svg class="ico"><use href="#i-lock"/></svg><input id="f-conf" name="confirmarSenha" type="password" autocomplete="new-password" placeholder="Repita a senha"></div>
+                <p class="erro" data-erro="confirmarSenha"></p></div>
+            </div>
+            <label class="termos"><input type="checkbox" name="aceitouTermos"><span>Concordo com os Termos de Uso e a Política de Privacidade da plataforma.</span></label>
+            <p class="erro" data-erro="aceitouTermos"></p>
+          </div>
+          <button class="botao" type="submit"><span class="rotulo-botao">Continuar</span> <svg class="ico"><use href="#i-arrow"/></svg></button>
         </form>
       </div>
 

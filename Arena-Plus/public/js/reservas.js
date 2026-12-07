@@ -215,7 +215,8 @@
         h('span', {}, ico('ball'), r.modalidade.nome),
         h('span', {}, ico('money'), `${moeda(r.valorTotal)} · pagamento na arena`)),
       acoes.length > 0 && h('div', { class: 'racoes' }, acoes),
-      h('p', { class: 'prazo' }, prazo));
+      h('p', { class: 'prazo' }, prazo),
+      h('a', { class: 'link-chat', href: `/mensagens?arena=${r.arena.id}&reserva=${r.id}` }, ico('chat', 'ico p'), 'Falar com a arena sobre esta reserva'));
   }
 
   function desenharProximas() {

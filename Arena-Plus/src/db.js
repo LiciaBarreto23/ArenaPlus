@@ -79,7 +79,67 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS ix_reserva_quadra_inicio ON reserva (quadra_id, inicio);
   CREATE INDEX IF NOT EXISTS ix_reserva_cliente ON reserva (cliente_id, inicio);
   CREATE INDEX IF NOT EXISTS ix_bloqueio_quadra_inicio ON bloqueio_horario (quadra_id, inicio);
+
+  /* ---------- Operação da arena (funcionário) ---------- */
+  CREATE TABLE IF NOT EXISTS checkin_checkout (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    reserva_id      INTEGER NOT NULL UNIQUE REFERENCES reserva(id),
+    funcionario_id  INTEGER REFERENCES usuario(id),
+    checkin_em      TEXT    NOT NULL,
+    checkout_em     TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS ocorrencia (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    reserva_id      INTEGER NOT NULL REFERENCES reserva(id),
+    funcionario_id  INTEGER REFERENCES usuario(id),
+    tipo            TEXT    NOT NULL CHECK (tipo IN ('dano','atraso','acidente','conduta','outro')),
+    descricao       TEXT    NOT NULL,
+    registrada_em   TEXT    NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_ocorrencia_reserva ON ocorrencia (reserva_id);
+
+  /* ---------- Comunicação (US08, US10) ---------- */
+  -- Uma conversa por cliente e arena; a equipe da arena (funcionários e administrador) atende.
+  CREATE TABLE IF NOT EXISTS conversa (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    arena_id        INTEGER NOT NULL REFERENCES usuario(id),
+    cliente_id      INTEGER NOT NULL REFERENCES usuario(id),
+    funcionario_id  INTEGER REFERENCES usuario(id),          -- quem respondeu por último
+    reserva_id      INTEGER REFERENCES reserva(id) ON DELETE SET NULL,
+    status          TEXT    NOT NULL DEFAULT 'aberta' CHECK (status IN ('aberta','encerrada')),
+    criada_em       TEXT    NOT NULL,
+    atualizada_em   TEXT    NOT NULL,
+    UNIQUE (arena_id, cliente_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS mensagem (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversa_id   INTEGER NOT NULL REFERENCES conversa(id) ON DELETE CASCADE,
+    remetente_id  INTEGER NOT NULL REFERENCES usuario(id),
+    conteudo      TEXT    NOT NULL,
+    lida          INTEGER NOT NULL DEFAULT 0,               -- lida pelo outro lado da conversa
+    enviada_em    TEXT    NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_mensagem_conversa ON mensagem (conversa_id, id);
+  CREATE INDEX IF NOT EXISTS ix_mensagem_enviada ON mensagem (enviada_em);
+
+  /* ---------- Equipe: convites de funcionário ---------- */
+  -- O administrador convida pelo e-mail; o funcionário cria a conta na tela de cadastro (aba Funcionário).
+  CREATE TABLE IF NOT EXISTS convite_funcionario (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    arena_id    INTEGER NOT NULL REFERENCES usuario(id),
+    email       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    criado_em   TEXT    NOT NULL,
+    usado_em    TEXT,
+    usuario_id  INTEGER REFERENCES usuario(id)
+  );
 `);
+
+// Funcionário pertence à arena (administrador) que o convidou.
+if (!db.prepare('PRAGMA table_info(usuario)').all().some((c) => c.name === 'arena_id')) {
+  db.exec('ALTER TABLE usuario ADD COLUMN arena_id INTEGER REFERENCES usuario(id)');
+}
 
 if (!db.prepare('PRAGMA table_info(quadra)').all().some((c) => c.name === 'arena_id')) {
   db.exec('ALTER TABLE quadra ADD COLUMN arena_id INTEGER REFERENCES usuario(id)');

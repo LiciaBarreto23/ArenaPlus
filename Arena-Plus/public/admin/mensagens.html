@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR" class="carregando">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mensagens · Arena+</title>
+  <link rel="icon" href="/img/logoA.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-perfil="administrador">
+  <div class="app">
+    <aside class="lado"></aside>
+    <div>
+      <header class="topo"></header>
+      <main class="pagina">
+        <div class="cab">
+          <div>
+            <h1>Supervisão de Mensagens</h1>
+            <p>Acompanhe as conversas entre a equipe e os clientes da arena. Você também pode responder.</p>
+          </div>
+        </div>
+        <div class="indicadores" aria-label="Indicadores do atendimento">
+          <div class="ind ind-terra"><small>Tempo médio de resposta</small><b id="i-tempo">—</b></div>
+          <div class="ind"><small>Conversas</small><b id="i-conversas">0</b></div>
+          <div class="ind ind-azul"><small>Aguardando resposta</small><b id="i-aguardando">0</b></div>
+          <div class="ind ind-alerta"><small>Aguardando há +15 min</small><b id="i-atraso">0</b></div>
+        </div>
+
+        <div class="chat-app" id="chat-app">
+          <aside class="chat-lista" aria-labelledby="t-conversas">
+            <div class="chat-lista-topo">
+              <h2 id="t-conversas">Conversas</h2>
+            </div>
+            <label class="busca"><svg class="ico p"><use href="#i-search"/></svg>
+              <input id="busca" type="search" placeholder="Buscar cliente ou atendente" aria-label="Buscar conversas"></label>
+            <div class="filtro filtro-chat" role="group" aria-label="Filtrar conversas">
+              <button type="button" data-filtro="todas" aria-pressed="true">Todas</button>
+              <button type="button" data-filtro="nao_lidas" aria-pressed="false">Não lidas</button>
+              <button type="button" data-filtro="aguardando" aria-pressed="false">Aguardando</button>
+            </div>
+            <div id="conversas" class="conversas" role="list" aria-busy="true"></div>
+            <p class="retencao" id="retencao"></p>
+          </aside>
+
+          <section class="chat-painel" id="painel" aria-live="polite">
+            <div class="chat-vazio" id="chat-vazio">
+              <svg class="ico"><use href="#i-chat"/></svg>
+              <b>Escolha uma conversa</b>
+              <span>Abrir uma conversa para supervisionar não a marca como lida para a equipe.</span>
+            </div>
+            <div class="chat-aberto" id="chat-aberto" hidden>
+              <header class="chat-cab">
+                <button class="icone voltar" type="button" id="voltar" aria-label="Voltar para a lista"><svg class="ico p"><use href="#i-chev-l"/></svg></button>
+                <span class="avatar-mini" id="chat-avatar"></span>
+                <div class="chat-quem"><b id="chat-nome"></b><small id="chat-sub"></small></div>
+              </header>
+              <div class="chat-reserva" id="chat-reserva" hidden></div>
+              <div class="chat-msgs" id="chat-msgs" role="log" aria-label="Mensagens"></div>
+              <form class="chat-envio" id="f-envio" novalidate>
+                <textarea id="texto" rows="1" maxlength="1000" placeholder="Digite sua mensagem…" aria-label="Mensagem"></textarea>
+                <button class="btn enviar" type="submit" id="enviar" aria-label="Enviar"><svg class="ico"><use href="#i-send"/></svg></button>
+              </form>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/mensagens.js"></script>
+</body>
+</html>

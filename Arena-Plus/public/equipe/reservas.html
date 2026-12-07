@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pt-BR" class="carregando">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservas · Arena+</title>
+  <link rel="icon" href="/img/logoA.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-perfil="funcionario" data-visao-inicial="dia">
+  <div class="app">
+    <aside class="lado"></aside>
+    <div>
+      <header class="topo"></header>
+      <main class="pagina">
+        <div class="cab">
+          <div>
+            <h1>Gestão de Reservas</h1>
+            <p>Atendimento do balcão, check-in e check-out e controle da agenda das quadras.</p>
+          </div>
+          <div class="acoes">
+            <button class="btn claro" id="bloquear" type="button"><svg class="ico p"><use href="#i-lock"/></svg>Bloquear horário</button>
+            <button class="btn terra" id="nova" type="button"><svg class="ico p"><use href="#i-plus"/></svg>Nova reserva</button>
+          </div>
+        </div>
+
+        <!-- Hoje: check-ins e quadras em uso (US14) -->
+        <div class="hoje-grade">
+          <section class="painel-hoje" aria-labelledby="t-checkins">
+            <h2 class="secao-tit" id="t-checkins"><svg class="ico"><use href="#i-login"/></svg>Próximos check-ins <span class="contador" id="n-checkins"></span></h2>
+            <div id="checkins" class="lista-hoje"></div>
+          </section>
+          <section class="painel-hoje" aria-labelledby="t-emquadra">
+            <h2 class="secao-tit" id="t-emquadra"><svg class="ico"><use href="#i-court"/></svg>Em quadra agora <span class="contador" id="n-emquadra"></span></h2>
+            <div id="emquadra" class="lista-hoje"></div>
+          </section>
+        </div>
+
+        <!-- Agenda da arena -->
+        <section class="agenda" aria-labelledby="periodo">
+          <div class="agenda-topo">
+            <div class="campo-arena">
+              <label for="f-quadra">Quadra</label>
+              <select class="ctl" id="f-quadra"><option value="todas">Todas as quadras</option></select>
+            </div>
+            <div class="campo-arena">
+              <label for="f-mod">Modalidade</label>
+              <select class="ctl" id="f-mod"><option value="todas">Todas as modalidades</option></select>
+            </div>
+            <div class="campo-visao campo-modo">
+              <span class="rotulo" id="modo-rot">Exibir</span>
+              <div class="filtro" role="group" aria-labelledby="modo-rot">
+                <button type="button" data-modo="calendario" aria-pressed="true"><svg class="ico p"><use href="#i-cal"/></svg>Calendário</button>
+                <button type="button" data-modo="lista" aria-pressed="false"><svg class="ico p"><use href="#i-history"/></svg>Lista</button>
+              </div>
+            </div>
+            <div class="campo-visao">
+              <span class="rotulo" id="visao-rot">Período</span>
+              <div class="filtro" role="group" aria-labelledby="visao-rot">
+                <button type="button" data-visao="dia" aria-pressed="true">Dia</button>
+                <button type="button" data-visao="semana" aria-pressed="false">Semana</button>
+                <button type="button" data-visao="mes" aria-pressed="false">Mês</button>
+              </div>
+            </div>
+          </div>
+          <div class="cal-barra">
+            <b id="periodo"></b>
+            <div class="semana-nav">
+              <button class="btn claro sm" type="button" id="p-hoje"><svg class="ico p"><use href="#i-cal"/></svg>Hoje</button>
+              <button class="icone" type="button" id="p-ant" aria-label="Período anterior"><svg class="ico p"><use href="#i-chev-l"/></svg></button>
+              <button class="icone" type="button" id="p-prox" aria-label="Próximo período"><svg class="ico p"><use href="#i-chev-r"/></svg></button>
+            </div>
+          </div>
+          <div class="lista-filtros" id="lista-filtros" hidden>
+            <label class="busca"><svg class="ico p"><use href="#i-search"/></svg>
+              <input id="f-busca" type="search" placeholder="Buscar cliente por nome, e-mail ou telefone" aria-label="Buscar cliente"></label>
+            <select class="ctl" id="f-status" aria-label="Situação">
+              <option value="todas">Todas as situações</option><option value="pendente">A confirmar</option><option value="confirmada">Confirmada</option>
+              <option value="em_andamento">Em quadra</option><option value="concluida">Concluída</option><option value="cancelada">Cancelada</option>
+              <option value="nao_compareceu">Não compareceu</option>
+            </select>
+          </div>
+          <div class="cal-envolve" id="cal" aria-busy="true"></div>
+          <div class="cal-rodape">
+            <div class="legenda" aria-hidden="true">
+              <span><i class="l"></i>Livre</span><span><i class="rp"></i>A confirmar</span><span><i class="rc"></i>Confirmada</span>
+              <span><i class="ra"></i>Em quadra</span><span><i class="rd"></i>Concluída</span><span><i class="o"></i>Bloqueado</span>
+            </div>
+            <span class="dica" id="dica-visao"></span>
+          </div>
+        </section>
+
+        <!-- Resumo do período (preenchido pelo calendário) -->
+        <div hidden><b id="n-reservas"></b><b id="n-ocupacao"></b><b id="n-valor"></b></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Nova / alterar reserva (US11, US13) -->
+  <dialog id="dlg-reserva" aria-labelledby="dr-tit">
+    <form id="f-reserva" novalidate>
+      <div class="dcab">
+        <div><h3 id="dr-tit">Nova reserva</h3><p id="dr-sub">Reserva no balcão em nome do cliente. Ela já entra confirmada.</p></div>
+        <button class="icone" type="button" data-fechar aria-label="Fechar"><svg class="ico p"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dcorpo">
+        <p class="alerta" role="alert" tabindex="-1" hidden></p>
+
+        <div class="campo" id="bloco-cliente"><span class="rotulo">Cliente</span>
+          <div id="cliente-escolhido" class="cliente-escolhido" hidden></div>
+          <div id="cliente-busca">
+            <input class="ctl" id="r-busca" type="search" placeholder="Buscar por nome, e-mail ou telefone" aria-label="Buscar cliente" autocomplete="off">
+            <div id="r-resultados" class="resultados" role="listbox" aria-label="Clientes encontrados"></div>
+            <button type="button" class="link-botao" id="abrir-novo-cliente"><svg class="ico p"><use href="#i-plus"/></svg>Cadastrar novo cliente</button>
+            <div id="novo-cliente" class="novo-cliente" hidden>
+              <div class="campos">
+                <div class="campo inteiro"><label for="nc-nome">Nome completo</label><input class="ctl" id="nc-nome" name="nome" autocomplete="off"><p class="erro" data-erro="nome"></p></div>
+                <div class="campo"><label for="nc-email">E-mail</label><input class="ctl" id="nc-email" name="email" type="email" autocomplete="off"><p class="erro" data-erro="email"></p></div>
+                <div class="campo"><label for="nc-tel">Telefone</label><input class="ctl" id="nc-tel" name="telefone" type="tel" placeholder="(11) 98765-4321"><p class="erro" data-erro="telefone"></p></div>
+              </div>
+              <button type="button" class="btn sm" id="salvar-cliente">Cadastrar cliente</button>
+            </div>
+          </div>
+          <p class="erro" data-erro="clienteId"></p>
+        </div>
+
+        <div class="campos">
+          <div class="campo"><label for="r-quadra">Quadra</label><select class="ctl" id="r-quadra" name="quadraId"></select><p class="erro" data-erro="quadraId"></p></div>
+          <div class="campo"><label for="r-mod">Modalidade</label><select class="ctl" id="r-mod" name="modalidadeId"></select><p class="erro" data-erro="modalidadeId"></p></div>
+          <div class="campo"><label for="r-data">Data</label><input class="ctl" id="r-data" name="data" type="date"><p class="erro" data-erro="data"></p></div>
+          <div class="campo"><label for="r-dur">Duração</label><select class="ctl" id="r-dur" name="duracao"></select><p class="erro" data-erro="duracao"></p></div>
+          <div class="campo inteiro"><span class="rotulo" id="r-hor-rot">Horário de início</span>
+            <div id="r-horarios" class="horarios" role="group" aria-labelledby="r-hor-rot"></div>
+            <p class="erro" data-erro="horaInicio"></p></div>
+        </div>
+        <div class="resumo-reserva" id="r-resumo" hidden aria-live="polite"><span id="r-quando"></span><b id="r-total"></b></div>
+      </div>
+      <div class="drodape">
+        <button class="btn claro" type="button" data-fechar>Voltar</button>
+        <button class="btn" type="submit" id="r-salvar">Confirmar reserva</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Detalhe da reserva: ações e ocorrências (US13, US14, US16) -->
+  <dialog id="dlg-det" aria-labelledby="det-tit">
+    <form method="dialog" class="det-form">
+      <div class="dcab">
+        <div><h3 id="det-tit"></h3><p id="det-sub"></p></div>
+        <button class="icone" value="fechar" aria-label="Fechar"><svg class="ico p"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dcorpo">
+        <div class="det-acoes" id="det-acoes"></div>
+        <dl class="detalhes" id="det-lista"></dl>
+        <h4 class="det-sec"><svg class="ico p"><use href="#i-alert"/></svg>Ocorrências</h4>
+        <div id="det-ocorrencias"></div>
+        <div class="nova-ocorrencia" id="nova-ocorrencia">
+          <div class="campos">
+            <div class="campo"><label for="oc-tipo">Tipo</label>
+              <select class="ctl" id="oc-tipo" name="tipo">
+                <option value="">Selecione…</option><option value="dano">Dano/equipamento</option><option value="atraso">Atraso</option>
+                <option value="acidente">Acidente/lesão</option><option value="conduta">Conduta</option><option value="outro">Outro</option>
+              </select><p class="erro" data-erro="tipo"></p></div>
+            <div class="campo inteiro"><label for="oc-desc">O que aconteceu</label>
+              <textarea class="ctl" id="oc-desc" name="descricao" rows="2" maxlength="500" placeholder="Descreva a ocorrência"></textarea><p class="erro" data-erro="descricao"></p></div>
+          </div>
+          <button type="button" class="btn claro sm" id="salvar-ocorrencia"><svg class="ico p"><use href="#i-plus"/></svg>Registrar ocorrência</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Bloquear horário (US15) -->
+  <dialog id="dlg-bloq" class="pequeno" aria-labelledby="db-tit">
+    <form id="f-bloq" novalidate>
+      <div class="dcab">
+        <div><h3 id="db-tit">Bloquear horário</h3><p>Para manutenção ou evento interno. Ninguém consegue reservar no período bloqueado.</p></div>
+        <button class="icone" type="button" data-fechar aria-label="Fechar"><svg class="ico p"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dcorpo">
+        <p class="alerta" role="alert" tabindex="-1" hidden></p>
+        <div class="campos">
+          <div class="campo inteiro"><label for="b-quadra">Quadra</label><select class="ctl" id="b-quadra" name="quadraId"></select><p class="erro" data-erro="quadraId"></p></div>
+          <div class="campo inteiro"><label for="b-data">Data</label><input class="ctl" id="b-data" name="data" type="date"><p class="erro" data-erro="data"></p></div>
+          <div class="campo"><label for="b-ini">Das</label><select class="ctl" id="b-ini" name="horaInicio"></select><p class="erro" data-erro="horaInicio"></p></div>
+          <div class="campo"><label for="b-fim">Até</label><select class="ctl" id="b-fim" name="horaFim"></select><p class="erro" data-erro="horaFim"></p></div>
+          <div class="campo inteiro"><label for="b-motivo">Motivo</label>
+            <select class="ctl" id="b-motivo" name="motivo"><option value="manutencao">Manutenção</option><option value="evento">Evento interno</option><option value="outro">Outro</option></select>
+            <p class="erro" data-erro="motivo"></p></div>
+          <div class="campo inteiro"><label for="b-desc">Descrição <span class="opcional">(obrigatória em "Outro")</span></label>
+            <input class="ctl" id="b-desc" name="descricao" maxlength="200" placeholder="Ex.: troca da rede"><p class="erro" data-erro="descricao"></p></div>
+        </div>
+      </div>
+      <div class="drodape">
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+        <button class="btn" type="submit" id="b-salvar"><svg class="ico p"><use href="#i-lock"/></svg>Bloquear</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/agenda.js"></script>
+  <script src="/js/equipe-reservas.js"></script>
+</body>
+</html>

@@ -8,6 +8,12 @@
     sym('cal', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
     sym('chat', '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
     sym('court', '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.5"/>'),
+    sym('wrench', '<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17v3h3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
+    sym('login', '<path d="M10 17l5-5-5-5M15 12H3M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/>'),
+    sym('alert', '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>'),
+    sym('mail', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+    sym('copy', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+    sym('send', '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
     sym('users', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 3.5 6"/>'),
     sym('logout', '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10"/>'),
     sym('plus', '<path d="M12 5v14M5 12h14"/>'),
@@ -146,16 +152,20 @@
   /* ---------- Estrutura da página e sessão ---------- */
   const MENUS = {
     administrador: [
-      { id: 'dashboard', rotulo: 'Dashboard', ico: 'grid', breve: true },
+      { id: 'dashboard', rotulo: 'Dashboard', ico: 'grid', href: '/admin/dashboard' },
       { id: 'reservas', rotulo: 'Reservas', ico: 'cal', href: '/admin/reservas' },
-      { id: 'mensagens', rotulo: 'Mensagens', ico: 'chat', breve: true },
+      { id: 'mensagens', rotulo: 'Mensagens', ico: 'chat', href: '/admin/mensagens' },
       { divisor: true, rotulo: 'Configurações' },
       { id: 'quadras', rotulo: 'Quadras', ico: 'court', href: '/admin/quadras' },
-      { id: 'funcionarios', rotulo: 'Funcionários', ico: 'users', breve: true },
+      { id: 'funcionarios', rotulo: 'Funcionários', ico: 'users', href: '/admin/funcionarios' },
     ],
     usuario: [
       { id: 'reservas', rotulo: 'Reservas', ico: 'cal', href: '/reservas' },
-      { id: 'mensagens', rotulo: 'Mensagens', ico: 'chat', breve: true },
+      { id: 'mensagens', rotulo: 'Mensagens', ico: 'chat', href: '/mensagens' },
+    ],
+    funcionario: [
+      { id: 'reservas', rotulo: 'Reservas', ico: 'cal', href: '/equipe/reservas' },
+      { id: 'mensagens', rotulo: 'Mensagens', ico: 'chat', href: '/equipe/mensagens' },
     ],
   };
   const PERFIS = { usuario: 'Atleta', funcionario: 'Funcionário', administrador: 'Administrador' };
@@ -177,7 +187,8 @@
           ? h('hr', { class: 'divisor', 'aria-label': m.rotulo })
           : m.breve
           ? h('a', { class: 'breve', 'aria-disabled': 'true' }, ico(m.ico), m.rotulo, h('small', {}, 'em breve'))
-          : h('a', { href: m.href, 'aria-current': m.id === pagina ? 'page' : null }, ico(m.ico), m.rotulo))),
+          : h('a', { href: m.href, 'aria-current': m.id === pagina ? 'page' : null, 'data-menu': m.id }, ico(m.ico), m.rotulo,
+            m.id === 'mensagens' && h('span', { class: 'menu-contador', id: 'contador-mensagens', hidden: true })))),
       sair);
 
     const iniciais = u.nome.split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -185,8 +196,21 @@
       h('h2', {}, u.nomeArena || 'Arena+'),
       h('div', { class: 'quem' }, h('div', {}, h('b', {}, u.nome), h('small', {}, PERFIS[u.perfil])), h('span', { class: 'avatar', 'aria-hidden': 'true' }, iniciais)));
     document.documentElement.classList.remove('carregando');
+    atualizarAvisos();
+    setInterval(() => { if (!document.hidden) atualizarAvisos(); }, 30000);
     return u;
   }
 
-  window.Arena = { h, ico, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar };
+  /** Número no item Mensagens do menu: não lidas (cliente e funcionário) ou aguardando resposta (administrador). */
+  async function atualizarAvisos() {
+    const el = document.getElementById('contador-mensagens');
+    if (!el) return;
+    const { ok, j } = await api('GET', '/api/mensagens/resumo');
+    if (!ok) return;
+    el.textContent = j.naoLidas > 99 ? '99+' : j.naoLidas;
+    el.hidden = !j.naoLidas;
+    el.setAttribute('aria-label', `${j.naoLidas} mensagem(ns) pendente(s)`);
+  }
+
+  window.Arena = { h, ico, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar, atualizarAvisos };
 })();

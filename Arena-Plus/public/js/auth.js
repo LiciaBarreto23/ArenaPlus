@@ -10,6 +10,8 @@
     sym('building', '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>'),
     sym('shield', '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><circle cx="12" cy="11" r="2"/>'),
     sym('arrow', '<path d="M5 12h14m-6-6 6 6-6 6"/>'),
+    sym('badge', '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M8 17a4 4 0 0 1 8 0M10 3v2h4V3"/>'),
+    sym('check', '<path d="m5 12 4.5 4.5L19 7"/>'),
   ].join('')}</svg>`);
 
   /* Mostrar/ocultar senha */
@@ -32,10 +34,10 @@
   const trocar = (tipo) => {
     document.body.dataset.tipo = tipo;
     abas.forEach((a) => a.setAttribute('aria-selected', String(a.dataset.tipo === tipo)));
-    history.replaceState(null, '', tipo === 'administrador' ? '#administrador' : location.pathname);
+    history.replaceState(null, '', tipo === 'atleta' ? location.pathname : `#${tipo}`);
   };
   abas.forEach((a) => a.addEventListener('click', () => trocar(a.dataset.tipo)));
-  if (abas.length && location.hash === '#administrador') trocar('administrador');
+  if (abas.length && ['#administrador', '#funcionario'].includes(location.hash)) trocar(location.hash.slice(1));
 
   /* Erros */
   const limpar = (form) => {
@@ -63,10 +65,65 @@
     alerta.hidden = false;
   };
 
+  /* Funcionário: etapa 1 confere se o e-mail tem convite; etapa 2 mostra nome, telefone e senha */
+  const consultarConvite = async (email) => {
+    const r = await fetch(`/api/auth/convite?email=${encodeURIComponent(email)}`, { credentials: 'same-origin' });
+    return { ok: r.ok, j: await r.json().catch(() => ({})) };
+  };
+  const formFunc = document.querySelector('form[data-tipo=funcionario]');
+  const etapa = (form, qual, arena) => {
+    form.dataset.etapa = qual;
+    const dados = qual === 'dados';
+    form.querySelector('.etapa-dados').hidden = !dados;
+    form.querySelector('.convite-ok').hidden = !dados;
+    form.querySelector('[name=email]').readOnly = dados;
+    form.querySelector('.rotulo-botao').textContent = dados ? 'Criar conta de funcionário' : 'Continuar';
+    if (arena) form.querySelector('.f-arena').textContent = arena;
+    form.querySelector(dados ? '[name=nome]' : '[name=email]').focus();
+  };
+  async function verificarConvite(form) {
+    const email = form.querySelector('[name=email]').value.trim();
+    if (!email) return mostrar(form, { mensagem: 'Informe o e-mail convidado.', erros: { email: 'Informe o e-mail em que a arena te convidou.' } });
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const { ok, j } = await consultarConvite(email);
+      if (!ok) return mostrar(form, { mensagem: j.mensagem, erros: { email: j.mensagem || 'Informe um e-mail válido.' } });
+      if (!j.convidado) return mostrar(form, { mensagem: 'Não encontramos convite para este e-mail.',
+        erros: { email: 'Confirme com a administração da arena qual e-mail foi cadastrado para você.' } });
+      etapa(form, 'dados', j.arena);
+    } catch {
+      mostrar(form, { mensagem: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.' });
+    } finally { btn.disabled = false; }
+  }
+  formFunc?.querySelector('.trocar').addEventListener('click', () => { limpar(formFunc); etapa(formFunc, 'email'); });
+
+  /* Atleta digitou um e-mail convidado como funcionário: avisa e oferece a aba certa */
+  const emailAtleta = document.querySelector('form[data-tipo=atleta] [name=email]');
+  emailAtleta?.addEventListener('change', async () => {
+    const aviso = emailAtleta.closest('.campo').querySelector('.aviso-convite');
+    aviso.hidden = true;
+    const email = emailAtleta.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return;
+    const { ok, j } = await consultarConvite(email).catch(() => ({}));
+    if (!ok || !j.convidado) return;
+    const ir = document.createElement('button');
+    ir.type = 'button';
+    ir.textContent = 'Cadastrar como funcionário';
+    ir.addEventListener('click', () => {
+      trocar('funcionario');
+      formFunc.querySelector('[name=email]').value = email;
+      verificarConvite(formFunc);
+    });
+    aviso.replaceChildren(`Este e-mail foi convidado pela ${j.arena} como funcionário.`, ir);
+    aviso.hidden = false;
+  });
+
   /* Envio */
   document.querySelectorAll('form[data-api]').forEach((form) => form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     limpar(form);
+    if (form.dataset.etapa === 'email') return verificarConvite(form);
     const dados = Object.fromEntries(new FormData(form));
     form.querySelectorAll('input[type=checkbox]').forEach((c) => (dados[c.name] = c.checked));
     if (form.dataset.tipo) dados.tipo = form.dataset.tipo;

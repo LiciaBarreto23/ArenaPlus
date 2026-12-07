@@ -71,14 +71,25 @@ a{color:var(--verde);text-decoration:none;font-weight:600} a:hover{text-decorati
 .rodape{margin-top:24px;text-align:center;font-size:15px;color:#3d3d39}
 
 /* Abas Atleta / Administrador */
-.abas{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:20px;border-radius:8px;background:#f0ede9}
+.abas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:20px;border-radius:8px;background:#f0ede9}
 .abas button{display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border:0;border-radius:6px;background:none;
   font:inherit;font-size:13px;font-weight:600;color:#55514b;cursor:pointer}
 .abas button[aria-selected=true]{background:#fff;color:var(--verde);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .abas .ico{width:16px;height:16px}
 
 /* Troca de conteúdo por tipo de conta */
-body[data-tipo=atleta] [data-para=administrador],body[data-tipo=administrador] [data-para=atleta]{visibility:hidden}
+body[data-tipo] [data-para]{visibility:hidden}
+body[data-tipo=atleta] [data-para=atleta],body[data-tipo=administrador] [data-para=administrador],body[data-tipo=funcionario] [data-para=funcionario]{visibility:visible}
+
+/* Cadastro de funcionário (convite) */
+.convite-ok{display:flex;align-items:center;gap:8px;margin:-4px 0 14px;padding:10px 12px;border-radius:8px;background:#e3f1ea;color:#0b5a43;font-size:13px}
+[hidden]{display:none!important}
+.convite-ok .ico{width:18px;height:18px;flex:none}
+.convite-ok span{flex:1}
+.convite-ok .trocar{border:0;background:none;padding:0;font:inherit;font-weight:600;color:#0b5a43;text-decoration:underline;cursor:pointer}
+.aviso-convite{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:#e3f1ea;color:#0b5a43;font-size:12px}
+.aviso-convite button{margin-left:4px;border:0;background:none;padding:0;font:inherit;font-weight:700;color:#0b5a43;text-decoration:underline;cursor:pointer}
+input[readonly]{color:#55514b}
 
 /* Painel pós-login */
 .painel{min-height:auto;padding:40px;display:block}
@@ -93,6 +104,6 @@ body[data-tipo=atleta] [data-para=administrador],body[data-tipo=administrador] [
   .lateral h2,.lateral p,.destaques,.lateral small,.lateral .rodape-lat{display:none}
   .conteudo{padding:28px 24px 40px;justify-content:flex-start}
 }
-@media (max-width:420px){.duas{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:420px){.duas{grid-template-columns:minmax(0,1fr)}.abas .ico{display:none}.abas button{font-size:12px}}
 @media (prefers-reduced-motion:no-preference){.entrada,.botao{transition:border-color .15s,background .15s,box-shadow .15s}}
 @media (max-width:820px){.lateral.foto{display:none}}
