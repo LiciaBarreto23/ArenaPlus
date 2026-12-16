@@ -26,6 +26,28 @@
         </div>
         <p class="periodo-desc" id="periodo-desc"></p>
 
+        <!-- US21/US22 — Análise com IA local (Ollama): insights explicáveis e dashboard montado pela IA -->
+        <section class="ia" id="ia" aria-labelledby="t-ia">
+          <div class="ia-cab">
+            <span class="ia-selo" aria-hidden="true"><svg class="ico"><use href="#i-spark"/></svg></span>
+            <div class="ia-cab-txt">
+              <h2 id="t-ia">Análise com IA Ollama</h2>
+              <p class="ia-desc">Gere painéis e insights personalizados para sua arena</p>
+            </div>
+            <div class="ia-cab-acoes">
+              <button class="btn claro" id="ia-ver" type="button" hidden><svg class="ico p"><use href="#i-chev-d"/></svg><span>Ver análise</span></button>
+              <button class="btn" id="ia-gerar" type="button"><svg class="ico p"><use href="#i-spark"/></svg><span>Gerar análise</span></button>
+            </div>
+          </div>
+          <div id="ia-corpo" aria-live="polite"></div>
+        </section>
+
+        <!-- Aparece quando há análise de IA e o administrador pede para ver o painel do sistema -->
+        <div class="sistema-barra" id="sistema-barra">
+          <div><b>Painel do sistema</b><small>Indicadores e gráficos calculados pelo sistema, sem IA</small></div>
+          <button class="btn claro sm" id="sistema-ocultar" type="button"><svg class="ico p"><use href="#i-chev-u"/></svg>Ocultar painel do sistema</button>
+        </div>
+
         <!-- Indicadores principais (US17) -->
         <div class="kpis" id="kpis" aria-busy="true">
           <div class="kpi"><div class="kpi-topo"><span class="kpi-ico"><svg class="ico"><use href="#i-money"/></svg></span><span class="delta" id="d-fat"></span></div>

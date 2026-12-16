@@ -80,6 +80,7 @@
   }
 
   /* ---------- Carregar e desenhar ---------- */
+  let dash = null; // último retorno de /api/admin/dashboard (os gráficos sugeridos pela IA usam os mesmos dados)
   async function carregar() {
     const per = $('#periodo').value || 'mes';
     $('#kpis').setAttribute('aria-busy', 'true');
@@ -90,6 +91,8 @@
       $('#periodo').replaceChildren(...Object.entries(j.periodos).map(([k, v]) => h('option', { value: k }, v)));
       $('#periodo').value = j.periodo.chave;
     }
+    dash = j;
+    iaCarregar();
     const a = j.atual, ant = j.anterior, p = j.periodo;
     $('#periodo-desc').textContent = `${dataBr(p.inicio)} a ${dataBr(p.fim)} · comparado com ${dataBr(p.anterior.inicio)} a ${dataBr(p.anterior.fim)}`;
 
@@ -157,6 +160,178 @@
     return `${dataBr(t)} ${t.slice(11, 16)}`;
   }
 
-  $('#periodo').addEventListener('change', carregar);
+  /* ================= US21/US22 — Análise com IA (Ollama local) ================= */
+  const TIPO = { alerta: 'Alerta', oportunidade: 'Oportunidade', tendencia: 'Tendência', destaque: 'Destaque' };
+  const PRIOR = { alta: 'Prioridade alta', media: 'Prioridade média', baixa: 'Prioridade baixa' };
+  const hh = (n) => `${String(n).padStart(2, '0')}h`;
+  const pctTxt = (v) => `${String(v).replace('.', ',')}%`;
+  let iaStatusAtual = null, gerando = false;
+
+  async function iaStatus() {
+    const { ok, j } = await api('GET', '/api/admin/ia/status');
+    iaStatusAtual = ok ? j : { online: false }; // usado só na mensagem de espera
+  }
+
+  async function iaCarregar() {
+    if (gerando) return;
+    const per = $('#periodo').value || 'mes';
+    const { ok, j } = await api('GET', `/api/admin/ia/analises/ultima?periodo=${per}`);
+    if (!ok) return;
+    if (j.emAndamento) return iaCarregando(Date.now());
+    if (j.analise) desenharAnalise(j.analise);
+    else { analiseNaTela = false; $('#ia-gerar span').textContent = 'Gerar análise'; $('#ia-corpo').replaceChildren(); aplicarEstado(); }
+  }
+
+  function iaCarregando(desde) {
+    const seg = () => Math.round((Date.now() - desde) / 1000);
+    const txt = h('span', {}, '');
+    const atualizar = () => { txt.textContent = `Analisando os dados do período… ${seg()} s`; };
+    atualizar();
+    const t = setInterval(atualizar, 1000);
+    $('#ia-corpo').replaceChildren(h('div', { class: 'ia-carregando', role: 'status' }, h('span', { class: 'ia-giro', 'aria-hidden': 'true' }),
+      h('div', {}, h('b', {}, txt), h('small', {}, iaStatusAtual?.online ? 'O modelo roda no seu computador; sem placa de vídeo pode levar 1 a 2 minutos.' : 'Gerando por regras…'))));
+    return () => clearInterval(t);
+  }
+
+  async function iaGerar() {
+    if (gerando) return;
+    gerando = true;
+    const btn = $('#ia-gerar');
+    btn.disabled = true;
+    const parar = iaCarregando(Date.now());
+    const { ok, j } = await api('POST', '/api/admin/ia/analises', { periodo: $('#periodo').value || 'mes' });
+    parar(); gerando = false; btn.disabled = false;
+    if (!ok) { toast(j.mensagem || 'Não foi possível gerar a análise.', 'erro'); return iaCarregar(); }
+    recolhida = false;
+    desenharAnalise(j.analise);
+    toast(j.analise.comIa ? 'Análise gerada pela IA.' : 'Análise gerada por regras (sem IA).', 'ok');
+  }
+
+  /* Estados da tela:
+     - sem análise no período: card inicial da IA + painel do sistema;
+     - com análise aberta: análise da IA; painel do sistema oculto (os dados se repetiriam), com opção de mostrar;
+     - análise recolhida ("Ver menos"): volta ao card inicial da IA + painel do sistema, com "Ver análise". */
+  const pagina = document.querySelector('.pagina');
+  const secaoIa = $('#ia');
+  let analiseNaTela = false, recolhida = false;
+  const rolarAte = (el) => el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+
+  function aplicarEstado() {
+    const aberta = analiseNaTela && !recolhida;
+    secaoIa.classList.toggle('ia-recolhida', analiseNaTela && recolhida);
+    pagina.classList.toggle('com-ia', aberta);
+    if (!aberta) pagina.classList.remove('ver-sistema');
+    $('#ia-ver').hidden = !(analiseNaTela && recolhida);
+    const ver = pagina.classList.contains('ver-sistema');
+    for (const b of document.querySelectorAll('.ia-ver-sistema')) {
+      b.textContent = ver ? 'Ocultar painel do sistema' : 'Mostrar painel do sistema';
+      b.setAttribute('aria-expanded', String(ver));
+    }
+  }
+  function mostrarSistema() { pagina.classList.add('ver-sistema'); aplicarEstado(); rolarAte($('#sistema-barra')); }
+  function ocultarSistema() { pagina.classList.remove('ver-sistema'); aplicarEstado(); rolarAte(secaoIa); }
+  function verMenos() { recolhida = true; aplicarEstado(); rolarAte(secaoIa); $('#ia-ver').focus({ preventScroll: true }); }
+  function verAnalise() { recolhida = false; aplicarEstado(); }
+
+  function desenharAnalise(an) {
+    analiseNaTela = true;
+    $('#ia-gerar span').textContent = 'Gerar de novo';
+    const quando = `${an.geradaEm.slice(8, 10)}/${an.geradaEm.slice(5, 7)} às ${an.geradaEm.slice(11, 16)}`;
+    const meta = h('p', { class: 'ia-meta' },
+      an.comIa ? h('span', { class: 'ia-tag ia' }, ico('spark', 'ico p'), 'Gerada por IA') : h('span', { class: 'ia-tag regras' }, 'Modo sem IA (regras)'),
+      `${quando} · ${an.modelo}${an.duracaoMs ? ` · ${Math.max(1, Math.round(an.duracaoMs / 1000))} s` : ''} · ${an.periodo.rotulo}`,
+      h('span', { class: 'ia-meta-acoes' },
+        h('button', { class: 'ia-link ia-ver-sistema', type: 'button', 'aria-controls': 'kpis',
+          onclick: () => (pagina.classList.contains('ver-sistema') ? ocultarSistema() : mostrarSistema()) }, 'Mostrar painel do sistema'),
+        h('button', { class: 'ia-link', type: 'button', onclick: verMenos }, ico('chev-u', 'ico p'), 'Ver menos')));
+
+    const indicadores = an.indicadores.length > 0 && h('div', { class: 'ia-bloco' },
+      h('h3', { class: 'ia-sub' }, 'Indicadores em destaque'),
+      h('div', { class: 'ia-inds' }, an.indicadores.map((i) => h('div', { class: 'ia-ind' },
+        h('small', {}, i.nome), h('b', {}, i.textoSistema), h('p', {}, i.explicacao),
+        i.confere
+          ? h('span', { class: 'ia-conf ok', title: 'O valor citado pela IA é igual ao calculado pelo sistema' }, ico('check', 'ico p'), 'Confere com o sistema')
+          : h('span', { class: 'ia-conf erro' }, ico('alert', 'ico p'), i.textoIa ? `A IA citou ${i.textoIa}; o valor do sistema é ${i.textoSistema}` : 'A IA não citou o valor'))))); 
+
+    const insights = h('div', { class: 'ia-bloco' },
+      h('h3', { class: 'ia-sub' }, 'O que a análise encontrou'),
+      h('div', { class: 'ia-insights' }, an.insights.map((i) => h('article', { class: `insight t-${i.tipo}` },
+        h('div', { class: 'insight-topo' }, h('span', { class: `insight-tipo t-${i.tipo}` }, TIPO[i.tipo]), h('span', { class: `insight-prior p-${i.prioridade}` }, PRIOR[i.prioridade])),
+        h('h4', {}, i.titulo),
+        h('p', {}, i.descricao),
+        !!i.sugestao && h('p', { class: 'insight-sug' }, h('b', {}, 'O que fazer: '), i.sugestao),
+        i.numerosNaoConferem.length > 0 && h('p', { class: 'insight-alerta' }, ico('alert', 'ico p'),
+          `O texto cita ${i.numerosNaoConferem.map((n) => String(n).replace('.', ',')).join(', ')}, que não aparece nos dados do sistema. Confira antes de usar.`),
+        h('details', { class: 'insight-pq' }, h('summary', {}, 'Por que?'),
+          !!i.origem && h('p', {}, i.origem),
+          h('table', { class: 'tabela tabela-mini' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'Dado usado'), h('th', { class: 'num' }, 'Valor no sistema'))),
+            h('tbody', {}, i.evidencias.map((e) => h('tr', {}, h('td', {}, e.nome), h('td', { class: 'num' }, e.texto))))))))));
+
+    const graficos = h('div', { class: 'ia-graficos' });
+    const painel = h('div', { class: 'ia-bloco' },
+      h('h3', { class: 'ia-sub' }, an.comIa ? 'Dashboard montado pela IA' : 'Dashboard sugerido'),
+      h('p', { class: 'painel-sub' }, an.comIa ? 'A IA escolheu, entre os gráficos do sistema, os que melhor mostram as conclusões acima, em ordem de importância.' : 'Gráficos escolhidos pelas regras para este período.'),
+      graficos);
+
+    $('#ia-corpo').replaceChildren(...[
+      an.aviso && h('div', { class: 'ia-aviso', role: 'note' }, ico('info', 'ico p'), an.aviso),
+      meta, an.resumo && h('p', { class: 'ia-resumo' }, an.resumo), indicadores, insights, painel,
+      h('div', { class: 'ia-fim' }, h('button', { class: 'btn claro sm', type: 'button', onclick: verMenos }, ico('chev-u', 'ico p'), 'Ver menos'))].filter(Boolean));
+    aplicarEstado();
+
+    // Gráficos: desenhados depois de entrar na página (as colunas usam a largura disponível).
+    const outroPeriodo = dash && dash.periodo.chave !== an.periodo.chave;
+    for (const g of an.painel) {
+      const box = h('div');
+      graficos.append(h('section', { class: `ia-graf ${['demanda_horario', 'valores_dia'].includes(g.grafico) ? 'largo' : ''}` },
+        h('h4', {}, g.titulo), !!g.motivo && h('p', { class: 'painel-sub' }, g.motivo), box));
+      if (dash && !outroPeriodo) desenharGrafico(g.grafico, box, dash.atual);
+    }
+  }
+
+  /** Os gráficos do catálogo que a IA pode escolher (ids iguais aos de src/ia.js). */
+  function desenharGrafico(tipo, box, a) {
+    if (tipo === 'demanda_horario') {
+      box.className = 'grafico-colunas';
+      const horas = a.porHora.map((v, hr) => ({ hr, v }));
+      const usadas = horas.filter((x) => x.v > 0).map((x) => x.hr);
+      const ini = Math.min(8, ...usadas), fim = Math.max(22, ...usadas);
+      colunas(box, horas.filter((x) => x.hr >= ini && x.hr <= fim), {
+        rotulo: (x) => hh(x.hr), valor: (x) => x.v, dica: (x) => `${hh(x.hr)} – ${hh(x.hr + 1)}\n${num(x.v)} hora${x.v === 1 ? '' : 's'} reservada${x.v === 1 ? '' : 's'}`,
+      });
+    } else if (tipo === 'dia_semana') {
+      box.className = 'grafico-colunas';
+      colunas(box, a.porDiaSemana, {
+        rotulo: (d) => d.nome.slice(0, 3), valor: (d) => d.mediaPorDia,
+        dica: (d) => `${d.nome}\n${String(d.mediaPorDia).replace('.', ',')} aluguéis por dia · ${alugueis(d.reservas)} no período`,
+      });
+    } else if (tipo === 'valores_dia') {
+      box.className = 'grafico-colunas finas'; box.dataset.moeda = '1';
+      colunas(box, a.porDia, { rotulo: (d) => dataBr(d.data), valor: (d) => d.valor, dica: (d) => `${semana(d.data)}, ${dataBr(d.data)}\n${moeda(d.valor)} · ${alugueis(d.reservas)}` });
+    } else if (tipo === 'modalidades') {
+      box.className = 'barras-h';
+      barrasH(box, a.modalidades, { nome: (m) => m.nome, valor: (m) => m.reservas, texto: (m) => pctTxt(m.pct), sub: (m) => `${alugueis(m.reservas)} · ${moeda(m.valor)}`, vazio: 'Sem aluguéis no período.' });
+    } else if (tipo === 'ocupacao_quadra') {
+      box.className = 'barras-h';
+      barrasH(box, a.quadras, { nome: (q) => q.nome, valor: (q) => q.ocupacao, texto: (q) => pctTxt(q.ocupacao), sub: (q) => `${alugueis(q.reservas)} · ${moeda(q.valor)}`, vazio: 'Nenhuma quadra ativa.' });
+    } else if (tipo === 'origem') {
+      box.className = 'barras-h';
+      const tot = a.origem.online + a.origem.balcao;
+      const pc = (n) => (tot ? Math.round((n / tot) * 1000) / 10 : 0);
+      barrasH(box, [{ nome: 'Online (site)', n: a.origem.online }, { nome: 'Balcão', n: a.origem.balcao }], { nome: (x) => x.nome, valor: (x) => x.n, texto: (x) => pctTxt(pc(x.n)), sub: (x) => alugueis(x.n), vazio: 'Sem aluguéis no período.' });
+    } else if (tipo === 'situacao') {
+      box.className = 'barras-h';
+      const pc = (n) => (a.total ? Math.round((n / a.total) * 1000) / 10 : 0);
+      barrasH(box, [{ nome: 'Válidos', n: a.reservas }, { nome: 'Cancelados', n: a.canceladas }, { nome: 'Não compareceu', n: a.faltas }],
+        { nome: (x) => x.nome, valor: (x) => x.n, texto: (x) => pctTxt(pc(x.n)), sub: (x) => `${num(x.n)} de ${num(a.total)} reservas`, vazio: 'Sem reservas no período.' });
+    }
+  }
+
+  $('#ia-gerar').addEventListener('click', iaGerar);
+  $('#ia-ver').addEventListener('click', verAnalise);
+  $('#sistema-ocultar').addEventListener('click', ocultarSistema);
+  iaStatus();
+  $('#periodo').addEventListener('change', () => { pagina.classList.remove('ver-sistema'); recolhida = false; carregar(); });
   carregar();
 })();

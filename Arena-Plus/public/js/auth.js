@@ -119,6 +119,46 @@
     aviso.hidden = false;
   });
 
+  /* Recuperação de senha: troca o formulário pela confirmação de envio */
+  const caixaSucesso = document.querySelector('.sucesso');
+  function mostrarSucesso(form, msg) {
+    form.hidden = true;
+    caixaSucesso.querySelector('.sucesso-txt').textContent = msg;
+    caixaSucesso.hidden = false;
+    caixaSucesso.querySelector('button, a')?.focus();
+  }
+  caixaSucesso?.querySelector('[data-de-novo]')?.addEventListener('click', () => {
+    const form = document.querySelector('form[data-sucesso]');
+    caixaSucesso.hidden = true; form.hidden = false; form.reset(); form.querySelector('input').focus();
+  });
+
+  /* Nova senha: confere se o link ainda vale antes de mostrar o formulário */
+  const formToken = document.querySelector('form[data-token]');
+  if (formToken) (async () => {
+    const token = new URLSearchParams(location.search).get('token') || '';
+    const sub = document.querySelector('#rs-sub');
+    const invalido = (msg) => {
+      sub.textContent = 'Não foi possível usar este link.';
+      caixaSucesso.querySelector('.sucesso-txt').textContent = msg;
+      caixaSucesso.hidden = false;
+    };
+    if (!token) return invalido('O link está incompleto. Abra o link do e-mail de novo ou peça um novo.');
+    try {
+      const r = await fetch(`/api/auth/redefinir-senha?token=${encodeURIComponent(token)}`, { credentials: 'same-origin' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return invalido(j.mensagem || 'Este link expirou ou já foi usado.');
+      history.replaceState(null, '', location.pathname); // tira o token da barra de endereço
+      formToken.querySelector('[name=token]').value = token;
+      sub.textContent = `Conta ${j.email}. Escolha uma senha nova para entrar no Arena+.`;
+      formToken.querySelector('#dica-senha').textContent = `Mínimo de ${j.minimo} caracteres.`;
+      formToken.querySelector('#senha').setAttribute('minlength', j.minimo);
+      formToken.hidden = false;
+      formToken.querySelector('#senha').focus();
+    } catch {
+      invalido('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.');
+    }
+  })();
+
   /* Envio */
   document.querySelectorAll('form[data-api]').forEach((form) => form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -139,6 +179,7 @@
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados),
       });
       const j = await r.json().catch(() => ({}));
+      if (r.ok && form.hasAttribute('data-sucesso')) { mostrarSucesso(form, j.mensagem); return; }
       if (r.ok) { redirecionando = true; location.href = j.redirecionarPara || '/painel'; return; }
       mostrar(form, j);
     } catch {

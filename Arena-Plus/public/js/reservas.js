@@ -1,7 +1,7 @@
 /* Épico 2 — Reservas do atleta: calendário de disponibilidade por arena (US04), criar (US05), consultar (US07),
    atualizar (dados e confirmação de presença) e cancelar (US06). */
 (async () => {
-  const { h, ico, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar } = window.Arena;
+  const { h, ico, marcaOcorrencia, abreNoDia, faixaDaHora, valorReserva, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar } = window.Arena;
   if (!(await iniciar({ perfil: 'usuario', pagina: 'reservas' }))) return;
 
   const $ = (s) => document.querySelector(s);
@@ -98,7 +98,7 @@
 
     // Ocupações por quadra e dia, em minutos do dia.
     const ocup = (quadraId, dia) => ag.ocupados.filter((o) => o.quadraId === quadraId)
-      .map((o) => ({ ini: minNoDia(o.inicio, dia), fim: minNoDia(o.fim, dia), tipo: o.tipo }));
+      .map((o) => ({ ini: minNoDia(o.inicio, dia), fim: minNoDia(o.fim, dia), tipo: o.tipo, reservaId: o.reservaId, ocorrencias: o.ocorrencias }));
 
     const celulas = [h('div', { class: 'canto' }, 'Hora')];
     dias.forEach((d) => {
@@ -111,14 +111,14 @@
       celulas.push(h('div', { class: 'hora', role: 'rowheader' }, hhmm(s)));
       for (const d of dias) {
         const passado = d < diaAgora || (d === diaAgora && s <= minAgora) || d > limite;
-        let minha = null;
+        let minha = null, minhaRes = null;
         const livres = [];
         let abertas = 0;
         for (const q of quadras) {
           const os = ocup(q.id, d).filter((o) => o.ini < e && o.fim > s);
           const m = os.find((o) => o.tipo === 'minha');
-          if (m) minha ??= q;
-          if (emMin(q.horaAbertura) <= s && e <= fechaMin(q)) {
+          if (m && !minha) { minha = q; minhaRes = m; }
+          if (emMin(q.horaAbertura) <= s && e <= fechaMin(q) && abreNoDia(q, d)) {
             abertas++;
             if (!os.length) livres.push(q);
           }
@@ -126,7 +126,11 @@
         const p = partes(d);
         const quando = `${p.sem} ${p.dia} ${p.mes}, ${hhmm(s)}`;
         let conteudo;
-        if (minha) conteudo = h('div', { class: 'minha', title: `Sua reserva · ${minha.nome}` }, 'Sua reserva', h('small', {}, minha.nome));
+        if (minha) conteudo = h('button', {
+          type: 'button', class: 'minha', title: `Sua reserva · ${minha.nome} · ver detalhes`,
+          'aria-label': `${quando}: sua reserva em ${minha.nome}, ${minhaRes.ocorrencias > 0 ? `${minhaRes.ocorrencias} ocorrência(s)` : 'sem ocorrência'}. Ver detalhes`,
+          onclick: () => verDetalhes(minhaRes.reservaId),
+        }, h('span', { class: 'minha-topo' }, 'Sua reserva', marcaOcorrencia(minhaRes.ocorrencias, { soSeHouver: true })), h('small', {}, minha.nome));
         else if (passado || !abertas) conteudo = h('div', { class: 'passado', 'aria-label': `${quando}: indisponível` });
         else if (livres.length) {
           const unica = quadras.length === 1;
@@ -198,23 +202,29 @@
   function cartao(r) {
     const acoes = [];
     if (r.podeConfirmar) acoes.push(h('button', { class: 'btn largo', type: 'button', onclick: () => confirmarPresenca(r) }, ico('check', 'ico p'), 'Confirmar presença'));
+    else if (r.confirmacaoAbreEm) acoes.push(h('p', {
+      class: 'rconf-aviso largo', title: `A confirmação de presença abre ${estado.regras.confirmacaoHoras ?? 48} horas antes do jogo.`,
+    }, ico('clock', 'ico p'), h('span', {}, 'Confirmação de presença abre em ',
+      h('b', {}, `${r.confirmacaoAbreEm.slice(8, 10)}/${r.confirmacaoAbreEm.slice(5, 7)} às ${r.confirmacaoAbreEm.slice(11, 16)}`))));
     if (r.podeAlterar) {
       acoes.push(h('button', { class: 'btn texto-perigo', type: 'button', onclick: () => cancelar(r) }, ico('x', 'ico p'), 'Cancelar'));
       acoes.push(h('button', { class: 'btn claro', type: 'button', onclick: () => abrir(r) }, ico('edit', 'ico p'), 'Alterar'));
     }
+    acoes.push(h('button', { class: 'btn claro largo', type: 'button', onclick: () => verDetalhes(r.id) }, ico('info', 'ico p'), 'Ver detalhes'));
     const prazo = r.podeAlterar
       ? `Altere ou cancele até ${dataCurta(r.prazoAlteracao.slice(0, 10))} às ${r.prazoAlteracao.slice(11)}.`
       : `Prazo de ${estado.regras.antecedenciaHoras} h para alterar ou cancelar encerrado. Fale com a arena.`;
 
     return h('article', { class: `rcard ${r.status}` },
-      h('div', { class: 'rtopo' }, h('span', { class: 'rquando' }, dataLonga(r.data, hoje())), selo(r.status)),
+      h('div', { class: 'rtopo' }, h('span', { class: 'rquando' }, dataLonga(r.data, hoje())),
+        h('span', { class: 'rselos' }, marcaOcorrencia(r.ocorrencias), selo(r.status))),
       h('h4', {}, r.quadra.nome),
       h('div', { class: 'rlinhas' },
         h('span', {}, ico('pin'), r.arena.nome),
         h('span', {}, ico('clock'), `${r.horaInicio} – ${r.horaFim} (${duracao(r.duracao)})`),
         h('span', {}, ico('ball'), r.modalidade.nome),
         h('span', {}, ico('money'), `${moeda(r.valorTotal)} · pagamento na arena`)),
-      acoes.length > 0 && h('div', { class: 'racoes' }, acoes),
+      h('div', { class: 'racoes' }, acoes),
       h('p', { class: 'prazo' }, prazo),
       h('a', { class: 'link-chat', href: `/mensagens?arena=${r.arena.id}&reserva=${r.id}` }, ico('chat', 'ico p'), 'Falar com a arena sobre esta reserva'));
   }
@@ -235,13 +245,18 @@
       return;
     }
     $('#historico').replaceChildren(h('div', { class: 'envolve-tabela' }, h('table', { class: 'tabela' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Data / hora'), h('th', {}, 'Quadra'), h('th', { class: 'opc' }, 'Modalidade'), h('th', { class: 'num' }, 'Valor'), h('th', {}, 'Status'))),
-      h('tbody', {}, hist.map((r) => h('tr', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Data / hora'), h('th', {}, 'Quadra'), h('th', { class: 'opc' }, 'Modalidade'), h('th', { class: 'num' }, 'Valor'), h('th', {}, 'Status'), h('th', { class: 'col-oc' }, 'Ocorrência'), h('th', {}, h('span', { class: 'sr' }, 'Ações')))),
+      h('tbody', {}, hist.map((r) => h('tr', { class: 'linha-clicavel', onclick: () => verDetalhes(r.id) },
         h('td', {}, dataCurta(r.data), h('small', {}, `${r.horaInicio} – ${r.horaFim}`)),
         h('td', {}, r.quadra.nome, h('small', {}, r.arena.nome), r.motivoCancelamento && h('small', {}, `Motivo: ${r.motivoCancelamento}`)),
         h('td', { class: 'opc' }, r.modalidade.nome),
         h('td', { class: 'num' }, moeda(r.valorTotal)),
-        h('td', {}, selo(r.status))))))));
+        h('td', {}, selo(r.status)),
+        h('td', { class: 'col-oc' }, marcaOcorrencia(r.ocorrencias)),
+        h('td', { class: 'num' }, h('button', {
+          class: 'btn claro sm', type: 'button', 'aria-label': `Ver detalhes da reserva de ${dataCurta(r.data)} em ${r.quadra.nome}`,
+          onclick: (e) => { e.stopPropagation(); verDetalhes(r.id); },
+        }, 'Ver'))))))));
   }
 
   document.querySelectorAll('[data-hist]').forEach((b) => b.addEventListener('click', () => {
@@ -249,6 +264,45 @@
     document.querySelectorAll('[data-hist]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     desenharHistorico();
   }));
+
+  /* ---------- Detalhes da reserva (com as ocorrências registradas pela arena) ---------- */
+  const quandoTxt = (dt) => `${dataCurta(dt.slice(0, 10))} às ${dt.slice(11)}`;
+  async function verDetalhes(id) {
+    const { ok, j } = await api('GET', `/api/reservas/${id}`);
+    if (!ok) return toast(j.mensagem || 'Não foi possível abrir a reserva.', 'erro');
+    const r = j.reserva;
+    const linhas = [
+      ['Data', `${dataLonga(r.data, hoje())} · ${dataCurta(r.data)}`],
+      ['Horário', `${r.horaInicio} – ${r.horaFim} (${duracao(r.duracao)})`],
+      ['Modalidade', r.modalidade.nome],
+      ['Valor', moeda(r.valorTotal)],
+      ['Feita', r.origem === 'balcao' ? 'No balcão da arena' : 'Pelo site'],
+      r.checkinEm && ['Check-in', quandoTxt(r.checkinEm)],
+      r.checkoutEm && ['Check-out', quandoTxt(r.checkoutEm)],
+      r.motivoCancelamento && ['Motivo do cancelamento', r.motivoCancelamento],
+    ].filter(Boolean);
+    const ocs = r.listaOcorrencias;
+    const dlgDet = h('dialog', { 'aria-labelledby': 'vd-tit' },
+      h('form', { method: 'dialog' },
+        h('div', { class: 'dcab' },
+          h('div', {}, h('h3', { id: 'vd-tit' }, r.quadra.nome), h('p', {}, r.arena.nome)),
+          h('span', { class: 'rselos' }, selo(r.status)),
+          h('button', { class: 'icone', value: 'fechar', 'aria-label': 'Fechar' }, ico('x', 'ico p'))),
+        h('div', { class: 'dcorpo' },
+          h('dl', { class: 'detalhes' }, linhas.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+          h('h4', { class: 'det-sec' }, ico('alert', 'ico p'), 'Ocorrências', marcaOcorrencia(ocs.length)),
+          ocs.length
+            ? ocs.map((o) => h('div', { class: 'ocorrencia' },
+                h('b', {}, o.tipoRotulo), h('p', {}, o.descricao),
+                h('small', {}, `Registrada em ${quandoTxt(o.registradaEm)} por ${o.registradaPor}`)))
+            : h('p', { class: 'dica' }, 'Nenhuma ocorrência foi registrada nesta reserva.')),
+        h('div', { class: 'drodape' },
+          h('a', { class: 'btn claro', href: `/mensagens?arena=${r.arena.id}&reserva=${r.id}` }, ico('chat', 'ico p'), 'Falar com a arena'),
+          h('button', { class: 'btn', value: 'fechar' }, 'Fechar'))));
+    document.body.append(dlgDet);
+    dlgDet.addEventListener('close', () => dlgDet.remove());
+    dlgDet.showModal();
+  }
 
   /* ---------- Confirmar presença / cancelar ---------- */
   async function confirmarPresenca(r) {
@@ -337,6 +391,12 @@
 
   function desenharHorarios() {
     const j = estado.disp, data = $('#r-data').value, dur = Number($('#r-dur').value), box = $('#r-horarios');
+    // Dia em que a quadra não fica disponível (ex.: exclusiva para aulas nos dias de semana).
+    if (j.fechada) {
+      estado.hora = null;
+      box.replaceChildren(h('p', { class: 'sem-horario fechada', style: 'grid-column:1/-1' }, ico('info', 'ico p'), j.motivoFechada, ' Escolha outra data.'));
+      return resumo();
+    }
     const abre = emMin(j.horaAbertura), fecha = j.horaFechamento === '00:00' ? 1440 : emMin(j.horaFechamento);
     const agora = j.agora.slice(0, 10) === data ? emMin(j.agora.slice(11)) : j.agora.slice(0, 10) > data ? Infinity : -1;
     const ocup = j.ocupados.map((o) => ({ ini: minNoDia(o.inicio, data), fim: minNoDia(o.fim, data), tipo: o.tipo }));
@@ -349,15 +409,17 @@
       const livre = !passado && !choques.length;
       const soMinha = !passado && choques.length && choques.every((c) => c.tipo === 'minha');
       const rotulo = hhmm(s);
+      const faixa = faixaDaHora(j, data, s); // preço especial nesse horário (ex.: happy hour)
       slots.push(h('button', {
-        type: 'button', class: `slot ${soMinha ? 'minha' : ''}`, disabled: !livre,
-        'aria-label': `${rotulo}${livre ? '' : passado ? ', horário passado' : soMinha ? ', você já tem reserva' : ', ocupado'}`,
+        type: 'button', class: `slot ${soMinha ? 'minha' : ''} ${faixa ? 'com-faixa' : ''}`, disabled: !livre, 'data-hora': rotulo,
+        title: faixa ? `${faixa.nome}: ${moeda(faixa.precoHora)}/h` : null,
+        'aria-label': `${rotulo}${faixa ? `, ${faixa.nome} ${moeda(faixa.precoHora)} por hora` : ''}${livre ? '' : passado ? ', horário passado' : soMinha ? ', você já tem reserva' : ', ocupado'}`,
         onclick: () => { estado.hora = rotulo; desenharHorarios(); },
-      }, rotulo));
+      }, rotulo, faixa && h('small', {}, faixa.nome)));
     }
     // Se o horário escolhido deixou de caber (troca de data/duração/quadra), limpa a seleção.
-    if (estado.hora && !slots.some((b) => !b.disabled && b.textContent === estado.hora)) estado.hora = null;
-    slots.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === estado.hora)));
+    if (estado.hora && !slots.some((b) => !b.disabled && b.dataset.hora === estado.hora)) estado.hora = null;
+    slots.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hora === estado.hora)));
 
     const livres = slots.filter((b) => !b.disabled).length;
     box.replaceChildren(...(livres ? slots : [h('p', { class: 'sem-horario', style: 'grid-column:1/-1' },
@@ -371,7 +433,7 @@
     if (!q || !estado.hora || !data) { box.hidden = true; return; }
     box.hidden = false;
     $('#r-quando').textContent = `${dataLonga(data, hoje())} · ${estado.hora} – ${hhmm(emMin(estado.hora) + dur)} (${duracao(dur)})`;
-    $('#r-total').textContent = moeda((q.precoHora * dur) / 60);
+    $('#r-total').textContent = moeda(valorReserva(q, data, emMin(estado.hora), dur));
   }
 
   $('#r-arena').addEventListener('change', async (e) => {

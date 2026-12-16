@@ -408,7 +408,6 @@ button.bloco.bloq{cursor:pointer}
 .tabela-lista tr.apagado td{color:#8a857e}
 .tabela-lista tfoot td{padding:12px 16px;border-top:2px solid var(--linha);background:#fdfcfa;font-size:13px;color:var(--suave)}
 .tabela-lista tfoot b{color:var(--tinta);font-size:15px}
-.tem-oc{color:#a35d00!important;font-weight:600}
 .lista-filtros{display:flex;gap:12px;flex-wrap:wrap;margin:-4px 0 14px}
 .lista-filtros .busca{max-width:none}
 .lista-filtros select{width:auto;min-width:200px}
@@ -605,3 +604,194 @@ button.bloco.bloq{cursor:pointer}
   .cal .minha{padding:0 4px;font-size:10px}
 }
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
+
+/* Marca de ocorrência da reserva (listas, calendário, cartões e detalhes) */
+.oc-marca{display:inline-flex;align-items:center;gap:3px;flex:none;font-size:12px;font-weight:700;line-height:1;vertical-align:middle;white-space:nowrap}
+.oc-marca .ico{width:15px;height:15px}
+.oc-marca.tem{padding:3px 7px 3px 5px;border-radius:99px;background:#fdecc8;color:#9a4d00;box-shadow:inset 0 0 0 1px #f3c77a}
+.oc-marca.sem{color:#8f8a82}
+.col-oc{width:1%;text-align:center;white-space:nowrap}
+.bloco .oc-marca{position:absolute;top:4px;right:4px;padding:2px 5px 2px 3px;font-size:10px}
+.bloco .oc-marca .ico{width:12px;height:12px}
+.bloco .oc-marca.sem{padding:2px;opacity:.75}
+.bloco .oc-marca + b{padding-right:30px}
+.bloco.curto .oc-marca{top:2px}
+.mes-item .oc-marca,.mes-num .oc-marca{margin-left:4px;padding:1px 4px 1px 2px;font-size:10px}
+.mes-item .oc-marca .ico,.mes-num .oc-marca .ico{width:11px;height:11px}
+.rselos{display:inline-flex;align-items:center;gap:6px}
+.dcab .rselos{margin-left:auto}
+.dcab .rselos + .icone{margin-left:0}
+.det-sec .oc-marca{margin-left:4px}
+.cal button.minha{position:relative;width:100%;border:0;border-left:4px solid var(--verde);font:inherit;text-align:left;cursor:pointer}
+.cal .minha .oc-marca{position:absolute;top:3px;right:3px;padding:1px 4px 1px 2px;font-size:10px}
+.cal .minha .oc-marca .ico{width:11px;height:11px}
+.cal button.minha:hover{filter:brightness(.97)}
+.minha-topo{display:block}
+
+/* ---------- US21/US22 — Análise com IA no dashboard ---------- */
+.ia-desc{margin:2px 0 0;font-size:14px;color:var(--suave)}
+.ia #ia-corpo:empty{display:none}
+.ia{margin-bottom:20px;padding:22px 24px;border-radius:14px;background:linear-gradient(180deg,#f3faf6 0,#fff 140px);border:1px solid #cfe6db;box-shadow:var(--sombra)}
+.ia-cab{display:flex;align-items:center;gap:14px}
+.ia-cab-txt{flex:1;min-width:0}
+.ia-cab h2{margin:0;font-size:20px;letter-spacing:-.02em}
+.ia-selo{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--verde);color:#fff}
+.ia-selo .ico{width:22px;height:22px}
+.ia-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:2px 0 0;font-size:13px;color:var(--suave)}
+.ia-status code{padding:1px 6px;border-radius:5px;background:var(--campo);font-size:12px;color:var(--tinta)}
+.ia-ponto{width:8px;height:8px;border-radius:50%;background:#b3ada4}
+.ia-ponto.ok{background:#16a34a;box-shadow:0 0 0 3px #dcf5e5}
+.ia-ponto.alerta{background:#d97706;box-shadow:0 0 0 3px #fdecc8}
+.ia-ponto.off{background:#a8a29a}
+.ia-cab .btn:disabled{opacity:.6;cursor:progress}
+.ia-vazio{margin-top:16px;padding:18px 20px;border:1.5px dashed #b9dccd;border-radius:12px;background:#f9fdfb;font-size:14px;color:var(--suave)}
+.ia-vazio p{margin:0} .ia-vazio p+p{margin-top:6px} .ia-vazio b{color:var(--tinta)}
+.ia-carregando{display:flex;align-items:center;gap:14px;margin-top:16px;padding:18px 20px;border-radius:12px;background:var(--verde-3);color:var(--verde-tx)}
+.ia-carregando b{display:block} .ia-carregando small{color:var(--suave)}
+.ia-giro{flex:none;width:26px;height:26px;border-radius:50%;border:3px solid #b9dccd;border-top-color:var(--verde);animation:ia-gira .9s linear infinite}
+@keyframes ia-gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ia-giro{animation-duration:3s}}
+.ia-aviso{display:flex;align-items:flex-start;gap:8px;margin:16px 0 0;padding:10px 14px;border-radius:10px;background:#fdf1dc;color:#7a4300;font-size:13.5px}
+.ia-aviso .ico{flex:none;margin-top:2px}
+.ia-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:16px 0 0;font-size:12.5px;color:var(--suave)}
+.ia-tag{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700;letter-spacing:.02em}
+.ia-tag.ia{background:var(--verde);color:#fff}
+.ia-tag.regras{background:var(--cinza-bg);color:var(--tinta)}
+.ia-resumo{margin:10px 0 0;font-size:16px;line-height:1.55;max-width:880px}
+.ia-bloco{margin-top:22px}
+.ia-sub{margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--verde-tx)}
+.ia-inds{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.ia-ind{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border-radius:12px;background:#fff;border:1px solid var(--linha)}
+.ia-ind small{font-size:12.5px;color:var(--suave)}
+.ia-ind b{font-size:24px;letter-spacing:-.02em;color:var(--verde)}
+.ia-ind p{flex:1;margin:0;font-size:13px}
+.ia-conf{display:inline-flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;font-weight:600}
+.ia-conf.ok{color:#15803d} .ia-conf.erro{color:var(--erro)}
+.ia-insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.insight{display:flex;flex-direction:column;gap:6px;padding:16px 18px;border-radius:12px;background:#fff;border:1px solid var(--linha);border-left:5px solid var(--verde)}
+.insight.t-alerta{border-left-color:var(--terra)} .insight.t-oportunidade{border-left-color:#15803d}
+.insight.t-tendencia{border-left-color:var(--azul)} .insight.t-destaque{border-left-color:#c27c0e}
+.insight h4{margin:0;font-size:16px;letter-spacing:-.01em}
+.insight p{margin:0;font-size:14px}
+.insight-topo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.insight-tipo{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.insight-tipo.t-alerta{background:var(--terra-2);color:var(--terra)} .insight-tipo.t-oportunidade{background:#dcf5e5;color:#15803d}
+.insight-tipo.t-tendencia{background:var(--azul-bg);color:var(--azul)} .insight-tipo.t-destaque{background:#fdf1dc;color:#9a4d00}
+.insight-prior{font-size:12px;color:var(--suave)} .insight-prior.p-alta{color:var(--erro);font-weight:600}
+.insight-sug{padding:8px 10px;border-radius:8px;background:var(--campo);font-size:13.5px!important}
+.insight-alerta{display:flex;align-items:flex-start;gap:6px;color:var(--erro);font-size:12.5px!important}
+.insight-alerta .ico{flex:none;margin-top:2px}
+.insight-pq{margin-top:2px;font-size:13px}
+.insight-pq summary{cursor:pointer;color:var(--verde);font-weight:600;width:max-content}
+.insight-pq p{margin-top:8px!important;font-size:13px!important;color:var(--suave)}
+.ia-graficos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ia-graf{min-width:0;padding:16px 18px;border-radius:12px;background:#fff;border:1px solid var(--linha)}
+.ia-graf.largo{grid-column:1/-1}
+.ia-graf h4{margin:0;font-size:16px}
+.ia-graf .painel-sub{margin-bottom:12px}
+.dash-sec-tit{margin:0 0 12px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--suave)}
+@media (max-width:900px){.ia-graficos{grid-template-columns:1fr}.ia-cab{flex-wrap:wrap}}
+
+/* Com análise de IA: oculta os cards e gráficos do sistema (o link "Mostrar painel do sistema" traz de volta) */
+.pagina.com-ia:not(.ver-sistema) #kpis,
+.pagina.com-ia:not(.ver-sistema) .dash-grade > .painel-dash:not(.inteiro){display:none}
+.ia-meta-acoes{display:flex;align-items:center;gap:16px;margin-left:auto}
+.ia-link{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:var(--verde);font:inherit;font-weight:600;cursor:pointer}
+.ia-link:hover{text-decoration:underline}
+.ia-cab-acoes{display:flex;gap:8px;flex:none}
+.ia.ia-recolhida #ia-corpo{display:none}
+.ia-fim{display:flex;justify-content:center;margin-top:20px}
+.sistema-barra{display:none;align-items:center;gap:12px;margin:8px 0 14px;padding:12px 16px;border-radius:12px;background:var(--cinza-bg);scroll-margin-top:90px}
+.sistema-barra > div{flex:1;min-width:0}
+.sistema-barra b{display:block;font-size:15px}
+.sistema-barra small{color:var(--suave);font-size:12.5px}
+.pagina.com-ia.ver-sistema .sistema-barra{display:flex}
+#ia{scroll-margin-top:90px}
+@media (max-width:900px){.ia-cab-acoes{width:100%}.ia-cab-acoes .btn{flex:1}.ia-meta-acoes{margin-left:0;width:100%}.sistema-barra{flex-wrap:wrap}.sistema-barra .btn{width:100%}}
+
+/* ---------- Assistente da arena (chat com IA, administrador) ---------- */
+.ia-fab{position:fixed;right:20px;bottom:20px;z-index:60;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;
+  background:var(--verde);color:#fff;box-shadow:0 6px 18px rgba(0,84,64,.32);cursor:pointer;transition:transform .15s,background .15s}
+.ia-fab:hover{background:var(--verde-2);transform:translateY(-2px)}
+.ia-fab:focus-visible{outline:3px solid #9fd6bf;outline-offset:3px}
+.ia-fab .ico{width:22px;height:22px}
+.ia-fab.aberto{background:var(--tinta)}
+.tem-ia-fab .toasts{bottom:80px}
+.ia-chat{position:fixed;right:20px;bottom:80px;z-index:60;display:flex;flex-direction:column;width:390px;height:min(600px,calc(100vh - 110px));
+  border-radius:16px;background:var(--papel);border:1px solid var(--linha);box-shadow:0 18px 50px rgba(0,0,0,.18);overflow:hidden;animation:entra .18s ease-out}
+.ia-chat[hidden]{display:none}
+.ia-chat-cab{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;background:var(--verde);color:#fff}
+.ia-chat-cab > div{flex:1;min-width:0}
+.ia-chat-cab b{display:block;font-size:15px}
+.ia-chat-cab small{display:block;font-size:11.5px;color:#bfe3d4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ia-chat-selo{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.14)}
+.ia-chat-selo .ico{width:18px;height:18px}
+.ia-chat-acao{display:grid;place-items:center;flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#d7efe5;cursor:pointer}
+.ia-chat-acao:hover{background:rgba(255,255,255,.14);color:#fff}
+.ia-chat-lista{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:14px;background:#fbfaf7}
+.ia-chat-boas{font-size:13.5px;color:var(--suave)}
+.ia-chat-boas p{margin:0 0 8px} .ia-chat-boas b{color:var(--tinta);font-size:14.5px}
+.ia-chat-sugestoes{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ia-chat-sugestoes button{padding:9px 12px;border:1px solid #cfe6db;border-radius:10px;background:#fff;color:var(--verde-tx);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.ia-chat-sugestoes button:hover{background:var(--verde-3);border-color:var(--verde-2)}
+.ia-msg{max-width:88%;font-size:14px;line-height:1.5}
+.ia-msg p{margin:0} .ia-msg p+p,.ia-msg ul+p,.ia-msg p+ul{margin-top:6px}
+.ia-msg ul{margin:0;padding-left:18px} .ia-msg li+li{margin-top:3px}
+.ia-msg.eu{align-self:flex-end;padding:9px 12px;border-radius:14px 14px 4px 14px;background:var(--verde);color:#fff;white-space:pre-wrap}
+.ia-msg.robo{align-self:flex-start}
+.ia-msg-txt{padding:10px 12px;border-radius:14px 14px 14px 4px;background:#fff;border:1px solid var(--linha)}
+.ia-msg-fonte{display:block;margin:4px 2px 0;font-size:11px;color:var(--suave)}
+.ia-digitando{display:inline-flex;gap:4px;padding:4px 0}
+.ia-digitando i{width:7px;height:7px;border-radius:50%;background:#9fc9b8;animation:ia-pula 1s infinite ease-in-out}
+.ia-digitando i:nth-child(2){animation-delay:.15s} .ia-digitando i:nth-child(3){animation-delay:.3s}
+@keyframes ia-pula{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-4px);opacity:1}}
+.ia-chat-rodape{padding:10px 12px 8px;border-top:1px solid var(--linha);background:#fff}
+.ia-chat-rodape > small{display:block;margin-top:6px;font-size:11px;color:var(--suave);text-align:center}
+.ia-chat-form{display:flex;align-items:flex-end;gap:8px}
+.ia-chat-campo{flex:1;min-height:40px;max-height:120px;padding:9px 12px;border:1px solid var(--linha);border-radius:10px;background:var(--campo);
+  font:inherit;font-size:14px;resize:none;outline:none}
+.ia-chat-campo:focus{border-color:var(--verde-2);background:#fff;box-shadow:0 0 0 3px rgba(15,110,86,.12)}
+.ia-chat-enviar{display:grid;place-items:center;flex:none;width:40px;height:40px;border:0;border-radius:10px;background:var(--verde);color:#fff;cursor:pointer}
+.ia-chat-enviar:disabled,.ia-chat-campo:disabled{opacity:.55;cursor:progress}
+@media (max-width:560px){
+  .ia-chat{right:0;bottom:0;width:100%;height:100%;border-radius:0}
+  .ia-fab{right:14px;bottom:14px}
+  .ia-fab.aberto{display:none}
+}
+@media (prefers-reduced-motion:reduce){.ia-chat{animation:none}.ia-digitando i{animation:none}}
+
+/* ---------- Quadras: dias disponíveis e preços por horário ---------- */
+.bloco-form{padding:14px 16px;margin:4px 0 12px;border-radius:12px;background:#faf8f4;border:1px solid var(--linha)}
+.dica-campo{margin:2px 0 10px;font-size:12.5px;color:var(--suave)}
+.sub-rotulo{display:block;margin:12px 0 6px;font-size:13px;font-weight:600}
+.faixas{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+.faixas:empty{display:none}
+.faixa{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:10px;background:#fff;border:1px solid var(--linha);border-left:4px solid #c27c0e}
+.faixa-topo{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.faixa-campo{display:flex;flex-direction:column;gap:4px;min-width:0}
+.faixa-campo small,.faixa-horas small{font-size:12px;font-weight:600;color:var(--suave)}
+.faixa-linha{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.faixa-horas{display:flex;align-items:center;gap:6px}
+.faixa-horas .ctl{width:92px;height:36px;padding:0 8px}
+.chips.mini{gap:4px}
+.chips.mini .chip span{height:28px;padding:0 9px;font-size:12px}
+.chips.mini .chip input:checked+span::before{content:none}
+.qdias{color:var(--verde-tx);font-weight:600}
+.qaviso{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--suave)}
+.qfaixas{margin:0;padding:8px 10px;list-style:none;border-radius:8px;background:#fdf6e9;font-size:13px;color:#5c4a2a}
+.qfaixas li+li{margin-top:3px}
+.qfaixas b{color:#9a4d00}
+@media (max-width:560px){.faixa-topo{grid-template-columns:1fr auto}.faixa-topo .faixa-campo:nth-child(2){grid-column:1/2}}
+
+/* Horário com preço especial (faixa) e dia em que a quadra não abre */
+.slot.com-faixa{height:auto;min-height:38px;padding:3px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.15;border-color:#efc77a;background:#fffaf0}
+.slot small{font-size:10.5px;font-weight:600;color:#9a4d00;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.com-faixa[aria-pressed=true] small{color:#ffe3b3}
+.slot.com-faixa:disabled small{color:inherit}
+.sem-horario.fechada{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:10px;background:#fdf1dc;color:#7a4300}
+.sem-horario.fechada .ico{flex:none;margin-top:2px}
+
+/* Cartão da reserva: aviso de quando abre a confirmação de presença (quebra linha em cartões estreitos) */
+.rconf-aviso{display:flex;align-items:flex-start;gap:8px;margin:0;padding:9px 12px;border-radius:8px;background:var(--terra-2);color:#7a3412;font-size:13.5px;line-height:1.4}
+.rconf-aviso .ico{flex:none;margin-top:2px}
+.rconf-aviso b{white-space:nowrap}

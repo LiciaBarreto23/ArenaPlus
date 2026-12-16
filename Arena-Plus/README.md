@@ -1,9 +1,53 @@
-# Arena+ Sistema
+# Arena+
 
-## Limpar o banco (desenvolvimento)
+Plataforma web responsiva para gerenciar arenas esportivas: reservas de quadras pelo atleta e no balcão, operação da
+arena (check-in/check-out, bloqueios, ocorrências), mensagens, e-mails automáticos, dashboard administrativo e
+Inteligência Artificial local (Ollama) para análise dos dados e assistente do administrador.
+
+Tecnologias: Node.js 22+, Express 5, SQLite (better-sqlite3), HTML/CSS/JavaScript puro, Nodemailer e Ollama.
+
+## Como rodar
 ```bash
-npm run db:limpar-reservas   # apaga só as reservas
-npm run db:zerar             # apaga o banco inteiro
+npm install
+cp .env.example .env        # no Windows: copy .env.example .env  (ajuste JWT_SECRET)
+npm start                   # http://localhost:3000
+```
+IA local (opcional, mas necessária para as análises com IA): instale o Ollama (https://ollama.com) e rode
+`ollama pull gemma4:e4b`. Sem o Ollama, a análise e o assistente funcionam em modo por regras.
+No Windows, se o PowerShell bloquear o `npm`, use `npm.cmd` (ex.: `npm.cmd start`).
+
+## Contas de demonstração
+| Arena | Perfil | E-mail | Senha |
+|---|---|---|---|
+| ArenaSummer | Administradora (Marina Alves) | `admin@arenasummer.com` | `Summer@2026` |
+| ArenaSummer | Funcionário (Bruno Costa) | `funcionario@arenasummer.com` | `Summer@2026` |
+| ArenaBeach | Administradora e funcionário | contas já cadastradas | senha definida no cadastro |
+| — | Atletas de teste | `*@teste.arenaplus` | `teste123` |
+
+## Preparar o banco para a entrega
+Com o servidor **parado**:
+```bash
+npm run entrega:preparar            # cria a ArenaSummer, popula as reservas e simula os e-mails
+npm run entrega:preparar -- --emails # refaz só a simulação dos e-mails
+```
+O script (`scripts/preparar-entrega.js`):
+1. Cria a arena **ArenaSummer** (administradora, funcionário já vinculado e 3 quadras: *Society Summer* com happy hour
+   de seg a sex 14h–17h, *Quadra Poliesportiva* com manhã promocional e *Areia Summer* só aos sábados e domingos),
+   um bloqueio de manutenção e uma conversa de cliente.
+2. Popula reservas com os **atletas já cadastrados**: ArenaBeach de 01/12 a 20/12 e ArenaSummer de 01/11 a 20/12,
+   respeitando horário, dias disponíveis, preços por faixa, bloqueios e conflitos. Passado: concluídas (com
+   check-in/check-out), canceladas, faltas e ocorrências; futuro: pendentes ou confirmadas.
+3. Simula os **e-mails** que o sistema teria enviado em cada reserva (registrada, confirmada, lembrete, partida
+   começou, ocorrência, cancelamento), com a data em que teriam saído. Nada é enviado de verdade: os e-mails vão para
+   `notificacao_email` e para a caixa de saída local `http://localhost:3000/dev/emails` (com busca).
+4. Remove as análises de IA salvas (gere de novo no dashboard).
+
+Outros comandos de banco:
+```bash
+npm run db:popular -- "Quadra 1" 2026-11   # popula uma quadra num mês (cria atletas de teste se faltarem)
+npm run db:manter-reservas -- <email> <id> [<id> ...]   # deixa o atleta só com essas reservas
+npm run db:limpar-reservas                 # apaga só as reservas
+npm run db:zerar                           # apaga o banco inteiro
 ```
 
 ## Telas
@@ -42,7 +86,24 @@ Cada administrador representa uma arena (o "Nome da arena / complexo" do cadastr
 
 Modalidades: `GET /api/modalidades` (lista) e `POST /api/modalidades` (administrador cria uma nova direto no formulário da quadra).
 
+### Dias disponíveis e preços por horário
+Na edição da quadra:
+- **Dias disponíveis**: dias da semana em que a quadra pode ser reservada (ex.: só sábado e domingo, porque nos dias
+  úteis ela é usada para aulas) e um **aviso** opcional para os outros dias ("Exclusiva para aulas nos dias de semana").
+  Nesses dias a quadra aparece indisponível para o atleta e na agenda da equipe, e a reserva é recusada no servidor
+  com o aviso. A ocupação do dashboard conta só os dias em que a quadra abre.
+- **Preços por horário**: até 10 faixas com nome, dias, início, fim e preço por hora (ex.: "Happy hour", seg a sex,
+  14h–17h, R$ 80/h). Cada hora da reserva é cobrada pela faixa que a cobre; fora das faixas vale o preço normal
+  (ex.: sábado 13h–16h com happy hour das 14h às 17h = 1 h normal + 2 h de happy hour). As faixas precisam ficar dentro
+  do horário de funcionamento, nos dias em que a quadra abre, e não podem se sobrepor. Na escolha do horário, os
+  horários com preço especial mostram o nome da faixa e o total já sai calculado.
+- Reservas já feitas mantêm o valor combinado. Regras em `src/precos.js` (servidor) e em `public/js/app.js` (tela).
+- Banco: `quadra.dias_semana` (ex.: `'06'` = domingo e sábado), `quadra.aviso_indisponivel` e a tabela `quadra_preco`
+  (`quadra_id`, `nome`, `dias`, `hora_inicio`, `hora_fim`, `preco_hora`).
+
 ## CRUD 2 — Reservas (atleta)
+Confirmação de presença: o atleta só pode confirmar **de 48 horas antes até o horário de início** da reserva. Antes disso
+o cartão mostra "Confirmação abre DD/MM às HH:MM" e o servidor recusa a confirmação (a equipe pode confirmar a qualquer momento).
 | Ação | Método e rota | Regras |
 |---|---|---|
 | Criar | `POST /api/reservas` `{ quadraId, modalidadeId, data, horaInicio, duracao }` | quadra ativa; modalidade oferecida na quadra; dentro do horário de funcionamento; horário futuro; até 90 dias à frente; **locação de hora em hora**: início em hora cheia e duração de 1, 2, 3 ou 4 h; sem conflito com outra reserva/bloqueio da quadra nem com outra reserva do próprio atleta. Status inicial `pendente`, origem `online`, valor = preço/h × duração |
@@ -116,7 +177,7 @@ Tela `/equipe/reservas`, sempre restrita à arena do funcionário:
 | `POST /api/equipe/reservas/:id/ocorrencias` | registrar ocorrência |
 | `POST /api/equipe/bloqueios` · `DELETE /api/equipe/bloqueios/:id` | bloquear / desbloquear |
 
-Cliente cadastrado no balcão recebe conta sem senha conhecida: para usar o site ele precisará da recuperação de senha (US03, ainda não feita).
+Cliente cadastrado no balcão recebe um e-mail de boas-vindas com link para criar a senha (veja "E-mails").
 
 ## Dashboard administrativo — US17
 `/admin/dashboard` (tela inicial do administrador), com seletor de período (últimos 7 dias, últimos 30 dias, este mês,
@@ -129,7 +190,53 @@ mês passado, últimos 90 dias) e comparação com o período anterior de mesmo 
 - Cada gráfico tem dica ao passar o mouse e "Ver dados em tabela". Aluguel válido = pendente, confirmado, em quadra ou concluído.
 
 `GET /api/admin/dashboard?periodo=7d|30d|mes|mes_passado|90d` devolve todos os números já agregados (é também a entrada
-prevista para a análise com IA, US21/US22).
+da análise com IA, US21/US22). Inclui também a média de aluguéis por dia da semana (`porDiaSemana`).
+
+## Análise com IA — US21 e US22 (Ollama, local)
+No dashboard, o bloco **Análise com IA** gera, para o período escolhido: um resumo, 3–4 **indicadores em destaque**
+(com o motivo), 4–6 **insights** (alerta, oportunidade, tendência ou destaque, com prioridade, sugestão do que fazer e
+"Por que?" mostrando os dados usados) e o **dashboard montado pela IA** (ela escolhe 3–4 gráficos do catálogo do sistema,
+em ordem de importância, com título e o que observar).
+
+**Como a IA é usada** (`src/ia.js`):
+1. O sistema calcula os indicadores no banco (os mesmos do dashboard) e monta uma lista de **fatos** (id, descrição,
+   valor). Só vão números agregados; nenhum nome, e-mail ou telefone de cliente.
+2. Os fatos são enviados a um **modelo pré-treinado rodando localmente no Ollama** (nada sai do computador). A resposta é
+   obrigada a seguir um JSON Schema (`format` da API do Ollama): os ids de fatos e de gráficos só podem ser os do sistema.
+3. O servidor **confere** a resposta: o valor de cada indicador citado é comparado com o calculado; números escritos nos
+   insights que não existem nos fatos são sinalizados na tela; insight sem evidência é descartado.
+4. Tudo é gravado em `analise_ia` (dados enviados e resposta), `indicador_dashboard` (valor do sistema × valor citado
+   pela IA) e `insight_ia`.
+5. Se o Ollama estiver desligado, sem o modelo ou falhar, a análise é feita **por regras fixas** (mesmo formato), com aviso.
+
+**Instalar a IA local (uma vez):**
+1. Baixe e instale o Ollama: https://ollama.com/download (ele fica rodando em segundo plano).
+2. Baixe o modelo: `ollama pull gemma4:e4b` (cerca de 10 GB; PC com 8 GB de RAM ou mais).
+   Em computador mais fraco: `ollama pull gemma4:e2b` e no `.env` use `OLLAMA_MODEL=gemma4:e2b`.
+3. Inicie o Arena+ normalmente. No dashboard deve aparecer "IA local conectada".
+
+Variáveis (`.env`): `OLLAMA_URL` (padrão `http://localhost:11434`), `OLLAMA_MODEL` (padrão `gemma4:e4b`) e
+`OLLAMA_TIMEOUT_MS` (padrão 180000). Sem placa de vídeo, uma análise pode levar de 30 s a 2 min.
+
+API (só administrador): `GET /api/admin/ia/status` (Ollama ligado? modelo instalado?),
+`GET /api/admin/ia/analises/ultima?periodo=` (última análise do período) e `POST /api/admin/ia/analises`
+`{ "periodo": "mes_passado" }` (gera uma nova; uma por vez por arena).
+
+## Assistente da arena (chat com IA) — administrador
+Botão redondo no canto inferior direito de todas as telas do administrador. Abre um chat para perguntar sobre o que
+aconteceu na arena, por exemplo: "Houve alguma ocorrência nas reservas de ontem?" ou "Algum cliente pediu para fazer
+uma confraternização na arena?" (`src/ia-assistente.js` e `public/js/ia-chat.js`).
+1. A pergunta define o **período** consultado: hoje, ontem, anteontem, amanhã, esta semana, semana passada, próxima
+   semana, este mês, mês passado, "últimos N dias", datas (`12/11`, `de 10/11 a 15/11`) ou nome do mês. Sem período:
+   últimos 30 dias e próximos 7. Pergunta de continuação ("e anteontem?") herda o período da conversa.
+2. O servidor busca, só da arena do administrador, as **reservas** (cliente, quadra, situação, check-in, motivo de
+   cancelamento), **ocorrências**, **bloqueios** e **mensagens** entre clientes e arena desse período.
+3. Esses dados vão para o modelo local no Ollama com a regra de responder só com base neles; a resposta aparece
+   enquanto é escrita (streaming). Embaixo de cada resposta: quantos registros foram consultados e o período.
+4. Sem Ollama, o assistente faz uma busca simples (ocorrências, cancelamentos, faltas e mensagens com as palavras da
+   pergunta) e mostra os registros encontrados.
+A conversa fica guardada só na aba do navegador (some ao fechar). API: `POST /api/admin/ia/assistente`
+`{ "mensagens": [{ "role": "user", "content": "..." }] }` → resposta em NDJSON (`meta`, `texto`, `fim`).
 
 ## Mensagens — Épico 3 (US08, US10)
 - **Uma conversa por cliente e arena.** O cliente abre pelo botão "Nova conversa" (escolhe a arena) ou pelo link
@@ -153,12 +260,44 @@ prevista para a análise com IA, US21/US22).
 | `GET /api/mensagens/conversas/:id` | mensagens (marca como lidas as do outro lado, exceto na supervisão do administrador) |
 | `POST /api/mensagens/conversas/:id` `{ texto }` | envia mensagem |
 
+## E-mails: recuperação de senha (US03) e notificações (US09)
+**Envio** (`src/email.js`): com `SMTP_HOST` no `.env`, os e-mails são enviados de verdade pelo Nodemailer (ex.: Gmail
+com senha de app; veja `.env.example`). Sem SMTP, nada é enviado: cada e-mail é gravado em `data/emails` e aparece na
+**caixa de saída local** em `http://localhost:3000/dev/emails` (só fora de produção), o que permite demonstrar tudo sem
+conta de e-mail. Todo envio fica registrado em `notificacao_email` com o resultado (`enviado` ou `falhou` e o erro).
+O envio é feito em segundo plano: se o e-mail falhar, a reserva continua valendo.
+
+**Recuperação de senha** (`/recuperar-senha`, link "Esqueceu a senha?" no login):
+1. A pessoa informa o e-mail. A resposta é sempre a mesma, exista ou não a conta (não revela e-mails cadastrados).
+2. O e-mail traz um link com um token aleatório; no banco (`token_recuperacao_senha`) fica só o hash SHA-256 do token,
+   válido por **1 hora** e de **uso único** (pedir de novo invalida o link anterior).
+3. Em `/redefinir-senha` a pessoa cria a nova senha (mínimo 6 caracteres para atleta e 8 para equipe), entra direto no
+   sistema e recebe um e-mail avisando que a senha foi alterada.
+4. Cliente cadastrado no balcão recebe um e-mail de **boas-vindas** com link (válido por 7 dias) para criar a senha.
+Limites de tentativas: 5 pedidos de link e 10 trocas de senha a cada 15 minutos.
+
+**Notificações para o atleta** (`src/notificacoes.js`):
+| Quando | E-mail |
+|---|---|
+| Reserva feita pelo site | Reserva registrada (informa quando abre a confirmação de presença) |
+| Atleta confirma presença, equipe confirma ou reserva feita no balcão | Reserva confirmada |
+| Check-in no balcão | Sua partida começou |
+| Reserva alterada (pelo atleta ou pela arena) | Reserva alterada (mostra o horário anterior) |
+| Reserva cancelada (pelo atleta ou pela arena) | Reserva cancelada (com o motivo) |
+| Equipe registra ocorrência | Ocorrência registrada (tipo e descrição) |
+| `LEMBRETE_HORAS_ANTES` antes do jogo (padrão 24 h; verificado a cada 5 min) | Lembrete (pede confirmação se ainda pendente) |
+Reservas feitas em cima da hora (menos de 2 h antes) não recebem lembrete, e cada reserva recebe no máximo um.
+
 ## Banco
 Tabelas da modelagem (seção 7 do documento): `usuario`, `modalidade`, `quadra`, `quadra_modalidade`, `reserva`, `bloqueio_horario`.
 Acrescentados: `quadra.arena_id` e `usuario.arena_id` (arena do funcionário) e a tabela `convite_funcionario`
 (`arena_id`, `email` único, `criado_em`, `usado_em`, `usuario_id`), e as tabelas `checkin_checkout`, `ocorrencia`, `conversa` e `mensagem` da modelagem (em `conversa` foi acrescentado `arena_id`,
 e `funcionario_id` guarda quem respondeu por último). Bancos antigos são atualizados ao iniciar o servidor.
 Datas são gravadas no horário local da arena (`ARENA_TZ`, padrão `America/Sao_Paulo`) como texto `AAAA-MM-DD HH:MM`.
+E-mails (US03/US09): `token_recuperacao_senha` (`usuario_id`, `token_hash`, `expira_em`, `usado_em`, `criado_em`) e
+`notificacao_email` (`usuario_id`, `reserva_id`, `tipo`, `assunto`, `status_envio`, `tentativas`, `erro`, `criada_em`, `enviada_em`).
+IA (US21/US22): `analise_ia`, `indicador_dashboard` e `insight_ia` (em `insight_ia` foram acrescentados `tipo`,
+`prioridade`, `sugestao` e `evidencias`).
 Modalidades iniciais: Futebol Society, Futsal, Vôlei, Vôlei de Praia, Beach Tennis, Futevôlei, Tênis, Padel, Basquete.
 
 ## Autenticação — API

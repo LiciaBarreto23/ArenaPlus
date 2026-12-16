@@ -4,9 +4,11 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const db = require('./db');
-const { exigirAuth, exigirPerfil } = require('./auth');
+const { exigirAuth, exigirPerfil, enviarLinkSenha } = require('./auth');
 const { rotaAgenda } = require('./admin');
-const { validarHorario, OCUPAM } = require('./reservas');
+const { validarHorario, OCUPAM, TIPOS_OCORRENCIA } = require('./reservas');
+const { notificarReserva } = require('./notificacoes');
+const antesDe = (r) => `${r.inicio.slice(8, 10)}/${r.inicio.slice(5, 7)}, ${r.inicio.slice(11, 16)} às ${r.fim.slice(11, 16)}`;
 const { agora, horaEmMin, dataValida, emMin, somarMin } = require('./tempo');
 
 const router = express.Router();
@@ -15,7 +17,6 @@ router.use(exigirAuth, exigirPerfil('funcionario', 'administrador'));
 const arenaDe = (u) => (u.perfil === 'funcionario' ? u.arena_id : u.id);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TOLERANCIA_CHECKIN = 30; // minutos antes do início
-const TIPOS_OCORRENCIA = { dano: 'Dano/equipamento', atraso: 'Atraso', acidente: 'Acidente/lesão', conduta: 'Conduta', outro: 'Outro' };
 const dinheiro = (v) => Math.round(Number(v) * 100) / 100;
 const recusar = (res, status, mensagem, erros) => res.status(status).json({ mensagem, ...(erros && { erros }) });
 
@@ -50,7 +51,10 @@ router.post('/clientes', async (req, res) => {
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO usuario (nome, email, senha_hash, telefone, perfil, criado_em) VALUES (?,?,?,?, 'usuario', ?)`)
     .run(nome, email, hash, telefone, agora());
-  res.status(201).json({ cliente: { id: lastInsertRowid, nome, email, telefone }, mensagem: 'Cliente cadastrado.' });
+  // E-mail de boas-vindas com link para o cliente criar a própria senha e usar o site.
+  const arena = db.prepare("SELECT COALESCE(NULLIF(TRIM(nome_arena), ''), nome) AS n FROM usuario WHERE id = ?").get(arenaDe(req.usuario))?.n;
+  enviarLinkSenha({ id: lastInsertRowid, nome, email }, { boasVindas: true, arena });
+  res.status(201).json({ cliente: { id: lastInsertRowid, nome, email, telefone }, mensagem: 'Cliente cadastrado. Ele recebeu um e-mail para criar a senha.' });
 });
 
 /* ---------- Reserva: detalhe ---------- */
@@ -148,6 +152,7 @@ const criar = db.transaction((b, func, arenaId) => {
 router.post('/reservas', (req, res) => {
   const r = criar.immediate(req.body ?? {}, req.usuario, arenaDe(req.usuario));
   if (r.e) return recusar(res, r.status || 400, r.status === 409 ? r.e.horaInicio : 'Revise os campos destacados.', r.e);
+  notificarReserva('confirmacao', r.id); // e-mail: reserva feita no balcão já confirmada
   res.status(201).json({ reserva: detalhe(buscar(r.id, arenaDe(req.usuario))), mensagem: 'Reserva criada e confirmada.' });
 });
 
@@ -184,6 +189,8 @@ router.patch('/reservas/:id', (req, res) => {
     if (r.e) return recusar(res, r.status || 400, r.status === 409 ? r.e.horaInicio : 'Revise os campos destacados.', r.e);
   }
   if (b.status) db.prepare('UPDATE reserva SET status = ? WHERE id = ?').run(b.status, atual.id);
+  if (mudaDados) notificarReserva('alteracao', atual.id, { antes: antesDe(atual), pelaArena: true });
+  else if (b.status === 'confirmada') notificarReserva('confirmacao', atual.id);
   const msg = mudaDados ? 'Reserva atualizada.' : b.status === 'confirmada' ? 'Reserva confirmada.' : 'Falta registrada.';
   res.json({ reserva: detalhe(daArena(req)), mensagem: msg });
 });
@@ -195,6 +202,7 @@ router.delete('/reservas/:id', (req, res) => {
   const motivo = String(req.body?.motivo ?? '').trim().slice(0, 200);
   db.prepare("UPDATE reserva SET status = 'cancelada', cancelada_em = ?, motivo_cancelamento = ? WHERE id = ?")
     .run(agora(), `Cancelada pela arena${motivo ? `: ${motivo}` : ''}`, atual.id);
+  notificarReserva('cancelamento', atual.id);
   res.json({ reserva: detalhe(daArena(req)), mensagem: 'Reserva cancelada. O horário ficou livre.' });
 });
 
@@ -208,6 +216,7 @@ router.post('/reservas/:id/checkin', (req, res) => {
     db.prepare('INSERT INTO checkin_checkout (reserva_id, funcionario_id, checkin_em) VALUES (?,?,?)').run(atual.id, req.usuario.id, agora());
     db.prepare("UPDATE reserva SET status = 'em_andamento' WHERE id = ?").run(atual.id);
   })();
+  notificarReserva('inicio', atual.id); // e-mail: a partida começou
   res.json({ reserva: detalhe(daArena(req)), mensagem: 'Check-in registrado. Bom jogo!' });
 });
 
@@ -234,6 +243,7 @@ router.post('/reservas/:id/ocorrencias', (req, res) => {
   if (!detalhe(atual).acoes.ocorrencia) return recusar(res, 409, 'Não é possível registrar ocorrência numa reserva cancelada.');
   db.prepare('INSERT INTO ocorrencia (reserva_id, funcionario_id, tipo, descricao, registrada_em) VALUES (?,?,?,?,?)')
     .run(atual.id, req.usuario.id, tipo, descricao, agora());
+  notificarReserva('ocorrencia', atual.id, { tipo, descricao });
   res.status(201).json({ reserva: detalhe(daArena(req)), mensagem: 'Ocorrência registrada.' });
 });
 

@@ -4,12 +4,17 @@ const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');
 const { fechamentoMin } = require('./quadras');
 const { agora, horaEmMin, minEmHora, dataValida, emMin, somarMin, somarDias } = require('./tempo');
+const { abreNoDia, motivoFechada, faixasDa, valorReserva } = require('./precos');
+const { notificarReserva } = require('./notificacoes');
+const antesDe = (r) => `${r.inicio.slice(8, 10)}/${r.inicio.slice(5, 7)}, ${r.inicio.slice(11, 16)} às ${r.fim.slice(11, 16)}`;
 
 const ANTECEDENCIA_MIN = 12 * 60;      
+const CONFIRMACAO_ABRE_MIN = 48 * 60; // o atleta confirma a presença de 48 h antes até o horário de início
 const DURACOES = [60, 120, 180, 240];          
 const MAX_DIAS_ANTECEDENCIA = 90;
 const ATIVAS = "('pendente','confirmada')";         
 const OCUPAM = "('pendente','confirmada','em_andamento')"; 
+const TIPOS_OCORRENCIA = { dano: 'Dano/equipamento', atraso: 'Atraso', acidente: 'Acidente/lesão', conduta: 'Conduta', outro: 'Outro' };
 
 const router = express.Router();
 router.use(exigirAuth, exigirPerfil('usuario'));
@@ -22,7 +27,8 @@ const encerrarVencidas = () =>
 
 const SELECT = `
   SELECT r.*, q.nome AS quadra_nome, m.nome AS modalidade_nome,
-         q.arena_id, COALESCE(NULLIF(TRIM(a.nome_arena), ''), a.nome) AS arena_nome
+         q.arena_id, COALESCE(NULLIF(TRIM(a.nome_arena), ''), a.nome) AS arena_nome,
+         (SELECT COUNT(*) FROM ocorrencia o WHERE o.reserva_id = r.id) AS ocorrencias
   FROM reserva r JOIN quadra q ON q.id = r.quadra_id JOIN modalidade m ON m.id = r.modalidade_id
   LEFT JOIN usuario a ON a.id = q.arena_id`;
 
@@ -39,7 +45,10 @@ function formatar(r) {
     inicio: r.inicio, fim: r.fim, valorTotal: dinheiro(r.valor_total),
     status: r.status, origem: r.origem,
     canceladaEm: r.cancelada_em, motivoCancelamento: r.motivo_cancelamento, criadoEm: r.criado_em,
-    podeAlterar: ativa && noPrazo, podeCancelar: ativa && noPrazo, podeConfirmar: r.status === 'pendente',
+    ocorrencias: r.ocorrencias ?? 0,
+    podeAlterar: ativa && noPrazo, podeCancelar: ativa && noPrazo,
+    podeConfirmar: r.status === 'pendente' && minutosAte(r.inicio) <= CONFIRMACAO_ABRE_MIN && minutosAte(r.inicio) > 0,
+    confirmacaoAbreEm: r.status === 'pendente' && minutosAte(r.inicio) > CONFIRMACAO_ABRE_MIN ? somarMin(r.inicio, -CONFIRMACAO_ABRE_MIN) : null,
     prazoAlteracao: somarMin(r.inicio, -ANTECEDENCIA_MIN),
   };
 }
@@ -79,6 +88,8 @@ function validarHorario(b, usuarioId, ignorarId = 0, opts = {}) {
   if (ini < abre || ini + duracao > fecha)
     return { e: { horaInicio: `A ${quadra.nome} funciona das ${quadra.hora_abertura} às ${quadra.hora_fechamento}. Escolha um horário dentro desse período.` } };
 
+  if (!abreNoDia(quadra, data)) return { e: { data: `${motivoFechada(quadra, data)} Escolha outra data.` } };
+
   const inicio = `${data} ${minEmHora(ini)}`;
   const fim = somarMin(inicio, duracao);
   if (opts.balcao ? fim <= agora() : inicio <= agora()) return { e: { horaInicio: 'Este horário já passou. Escolha outro.' } };
@@ -95,7 +106,8 @@ function validarHorario(b, usuarioId, ignorarId = 0, opts = {}) {
     .get(quadra.id, ignorarId, fim, inicio, quadra.id, fim, inicio);
   if (conflito) return { e: { horaInicio: 'Este horário acabou de ser ocupado. Escolha outro.' }, status: 409 };
 
-  return { e: {}, dados: { quadraId: quadra.id, modalidadeId, inicio, fim, valor: dinheiro((quadra.preco_hora * duracao) / 60) } };
+  // Valor: cada hora pelo preço da faixa especial que a cobre (ex.: happy hour) ou pelo preço normal da quadra.
+  return { e: {}, dados: { quadraId: quadra.id, modalidadeId, inicio, fim, valor: valorReserva(quadra, faixasDa(quadra.id), data, ini, duracao) } };
 }
 
 // Consultar
@@ -116,14 +128,31 @@ router.get('/', (req, res) => {
     agora: agora(),
     reservas: linhas.map(formatar),
     resumo: { futuras: resumo.futuras || 0, concluidas: resumo.concluidas || 0, canceladas: resumo.canceladas || 0 },
-    regras: { antecedenciaHoras: ANTECEDENCIA_MIN / 60, duracoes: DURACOES, maxDias: MAX_DIAS_ANTECEDENCIA },
+    regras: { antecedenciaHoras: ANTECEDENCIA_MIN / 60, confirmacaoHoras: CONFIRMACAO_ABRE_MIN / 60, duracoes: DURACOES, maxDias: MAX_DIAS_ANTECEDENCIA },
   });
 });
 
+// Detalhe: inclui check-in/check-out e as ocorrências que a equipe registrou nesta reserva.
+// Para o atleta aparece só o primeiro nome de quem registrou (mesma regra das mensagens).
 router.get('/:id', (req, res) => {
   encerrarVencidas();
   const r = minha(req);
-  return r ? res.json({ reserva: formatar(r) }) : naoEncontrada(res);
+  if (!r) return naoEncontrada(res);
+  const k = db.prepare('SELECT checkin_em, checkout_em FROM checkin_checkout WHERE reserva_id = ?').get(r.id);
+  const ocorrencias = db.prepare(`
+    SELECT o.id, o.tipo, o.descricao, o.registrada_em, u.nome AS funcionario
+    FROM ocorrencia o LEFT JOIN usuario u ON u.id = o.funcionario_id
+    WHERE o.reserva_id = ? ORDER BY o.registrada_em`).all(r.id);
+  res.json({
+    reserva: {
+      ...formatar(r),
+      checkinEm: k?.checkin_em ?? null, checkoutEm: k?.checkout_em ?? null,
+      listaOcorrencias: ocorrencias.map((o) => ({
+        id: o.id, tipo: o.tipo, tipoRotulo: TIPOS_OCORRENCIA[o.tipo] ?? o.tipo, descricao: o.descricao,
+        registradaEm: o.registrada_em, registradaPor: (o.funcionario || 'Equipe da arena').split(' ')[0],
+      })),
+    },
+  });
 });
 
 // Criar reserva
@@ -142,7 +171,8 @@ router.post('/', (req, res) => {
   const r = criar.immediate(req.body ?? {}, req.usuario);
   if (r.e) return recusar(res, r.status || 400, r.status === 409 ? r.e.horaInicio : 'Revise os campos destacados.', r.e);
   req.params.id = r.id;
-  res.status(201).json({ reserva: formatar(minha(req)), mensagem: 'Reserva criada! Confirme sua presença até o dia do jogo.' });
+  notificarReserva('reserva_registrada', r.id); // e-mail: reserva registrada, confirme a presença
+  res.status(201).json({ reserva: formatar(minha(req)), mensagem: `Reserva criada! Confirme sua presença a partir de ${CONFIRMACAO_ABRE_MIN / 60} horas antes do jogo.` });
 });
 
 // Atualizar dados / status 
@@ -172,6 +202,14 @@ router.patch('/:id', (req, res) => {
     if (b.status !== 'confirmada') return recusar(res, 400, 'Status inválido. Para cancelar, use a opção Cancelar reserva.');
     if (atual.status !== 'pendente' && atual.status !== 'confirmada')
       return recusar(res, 409, 'Esta reserva não pode mais ser confirmada.');
+    if (atual.status === 'pendente') {
+      const ate = minutosAte(atual.inicio);
+      if (ate > CONFIRMACAO_ABRE_MIN) {
+        const abre = somarMin(atual.inicio, -CONFIRMACAO_ABRE_MIN);
+        return recusar(res, 409, `A confirmação de presença abre ${CONFIRMACAO_ABRE_MIN / 60} horas antes do jogo, em ${abre.slice(8, 10)}/${abre.slice(5, 7)} às ${abre.slice(11, 16)}.`);
+      }
+      if (ate <= 0) return recusar(res, 409, 'O horário da reserva já começou. A presença não pode mais ser confirmada pelo site; fale com a arena.');
+    }
   }
   if (mudaDados) {
     if (!['pendente', 'confirmada'].includes(atual.status)) return recusar(res, 409, 'Esta reserva não pode mais ser alterada.');
@@ -181,8 +219,11 @@ router.patch('/:id', (req, res) => {
     if (r.e) return recusar(res, r.status || 400, r.status === 409 ? r.e.horaInicio : 'Revise os campos destacados.', r.e);
   }
   if (!mudaDados && b.status === undefined) return recusar(res, 400, 'Nada para atualizar.');
+  const confirmou = b.status === 'confirmada' && atual.status === 'pendente';
   if (b.status === 'confirmada') db.prepare("UPDATE reserva SET status = 'confirmada' WHERE id = ?").run(atual.id);
 
+  if (mudaDados) notificarReserva('alteracao', atual.id, { antes: antesDe(atual) });
+  else if (confirmou) notificarReserva('confirmacao', atual.id);
   res.json({ reserva: formatar(minha(req)), mensagem: mudaDados ? 'Reserva atualizada.' : 'Presença confirmada!' });
 });
 
@@ -196,7 +237,8 @@ router.delete('/:id', (req, res) => {
     return recusar(res, 409, `O cancelamento precisa ser feito com no mínimo ${ANTECEDENCIA_MIN / 60} horas de antecedência. Fale com a arena.`);
   const motivo = String(req.body?.motivo ?? '').trim().slice(0, 200) || null;
   db.prepare("UPDATE reserva SET status = 'cancelada', cancelada_em = ?, motivo_cancelamento = ? WHERE id = ?").run(agora(), motivo, atual.id);
+  notificarReserva('cancelamento', atual.id);
   res.json({ reserva: formatar(minha(req)), mensagem: 'Reserva cancelada.' });
 });
 
-module.exports = { router, validarHorario, DURACOES, OCUPAM };
+module.exports = { router, validarHorario, DURACOES, OCUPAM, TIPOS_OCORRENCIA };

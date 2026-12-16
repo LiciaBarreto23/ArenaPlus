@@ -4,7 +4,9 @@ const jwt = require('jsonwebtoken');
 const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const db = require('./db');
-const { agora } = require('./tempo');
+const { agora, somarMin } = require('./tempo');
+const { registrarEEnviar, primeiroNome } = require('./notificacoes');
+const { APP_URL } = require('./email');
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 const SECRET =
@@ -97,6 +99,51 @@ function validarCadastro(b) {
   return { e, dados: { tipo, nome, email, telefone, senha, nomeArena } };
 }
 
+/* ---------- US03 — Recuperação de senha ---------- */
+// O link enviado por e-mail leva um token aleatório; no banco fica só o hash dele (SHA-256), com validade e uso único.
+const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+const minimoSenha = (u) => (u.perfil === 'usuario' ? 6 : 8); // atleta 6; administrador e funcionário 8
+
+function criarToken(usuarioId, minutos) {
+  const t = agora();
+  db.prepare('UPDATE token_recuperacao_senha SET usado_em = ? WHERE usuario_id = ? AND usado_em IS NULL').run(t, usuarioId); // só o último link vale
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO token_recuperacao_senha (usuario_id, token_hash, expira_em, criado_em) VALUES (?,?,?,?)')
+    .run(usuarioId, hashToken(token), somarMin(t, minutos), t);
+  return token;
+}
+
+/** Envia o link para criar uma nova senha. boasVindas: conta criada pela arena no balcão (link vale 7 dias). */
+function enviarLinkSenha(u, { boasVindas = false, arena = null } = {}) {
+  const minutos = boasVindas ? 7 * 24 * 60 : 60;
+  const url = `${APP_URL}/redefinir-senha?token=${criarToken(u.id, minutos)}`;
+  return registrarEEnviar({
+    usuarioId: u.id, tipo: boasVindas ? 'boas_vindas' : 'recuperacao_senha', para: u.email,
+    modelo: boasVindas ? {
+      assunto: `Sua conta no Arena+ foi criada${arena ? ` pela ${arena}` : ''}`,
+      titulo: 'Bem-vindo ao Arena+', saudacao: `Olá, ${primeiroNome(u.nome)}!`,
+      paragrafos: [`${arena ? `A ${arena}` : 'A arena'} criou uma conta para você no Arena+. Crie sua senha para acompanhar suas reservas e reservar quadras pelo site.`],
+      botao: { texto: 'Criar minha senha', url },
+      observacao: 'O link vale por 7 dias e só pode ser usado uma vez. Depois disso, use "Esqueceu a senha?" na tela de login.',
+    } : {
+      assunto: 'Redefinição de senha do Arena+',
+      titulo: 'Vamos criar uma nova senha', saudacao: `Olá, ${primeiroNome(u.nome)}!`,
+      paragrafos: ['Recebemos um pedido para redefinir a senha da sua conta. Clique no botão para criar uma nova senha.'],
+      botao: { texto: 'Criar nova senha', url },
+      observacao: 'O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu, ignore este e-mail: sua senha continua a mesma.',
+    },
+  });
+}
+
+/** Token válido (existe, não usado, dentro da validade, conta ativa) → { token, usuario } */
+function tokenValido(token) {
+  if (!token || String(token).length > 100) return null;
+  const t = db.prepare('SELECT * FROM token_recuperacao_senha WHERE token_hash = ?').get(hashToken(token));
+  if (!t || t.usado_em || t.expira_em <= agora()) return null;
+  const u = db.prepare('SELECT * FROM usuario WHERE id = ? AND ativo = 1').get(t.usuario_id);
+  return u ? { t, u } : null;
+}
+
 // Rotas
 const router = express.Router();
 const limite = (max, janelaMin, mensagem, extra = {}) =>
@@ -169,7 +216,53 @@ router.get('/convite', limite(60, 15, 'Muitas consultas. Aguarde alguns minutos.
   res.json(c ? { convidado: true, arena: c.arena } : { convidado: false });
 });
 
+// Pedir o link. A resposta é sempre a mesma, exista ou não a conta (não revela quais e-mails estão cadastrados).
+router.post('/recuperar-senha', limite(5, 15, 'Muitos pedidos de redefinição. Aguarde alguns minutos e tente novamente.'), (req, res) => {
+  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 254)
+    return res.status(400).json({ mensagem: 'Informe um e-mail válido.', erros: { email: 'Informe o e-mail da sua conta.' } });
+  const u = db.prepare('SELECT * FROM usuario WHERE email = ? AND ativo = 1').get(email);
+  if (u) enviarLinkSenha(u);
+  res.json({ mensagem: `Se houver uma conta com ${email}, enviamos um link para criar uma nova senha. Confira também a caixa de spam. O link vale por 1 hora.` });
+});
+
+// A tela de nova senha consulta se o link ainda vale (e qual o tamanho mínimo da senha).
+router.get('/redefinir-senha', limite(30, 15, 'Muitas consultas. Aguarde alguns minutos.'), (req, res) => {
+  const v = tokenValido(req.query.token);
+  if (!v) return res.status(410).json({ mensagem: 'Este link expirou ou já foi usado. Peça um novo link.' });
+  const [nome, dominio] = v.u.email.split('@');
+  res.json({ valido: true, email: `${nome.slice(0, 2)}${'•'.repeat(Math.max(1, nome.length - 2))}@${dominio}`, minimo: minimoSenha(v.u) });
+});
+
+router.post('/redefinir-senha', limite(10, 15, 'Muitas tentativas. Aguarde alguns minutos.'), async (req, res) => {
+  const v = tokenValido(req.body?.token);
+  if (!v) return res.status(410).json({ mensagem: 'Este link expirou ou já foi usado. Peça um novo link.' });
+  const senha = String(req.body?.senha ?? ''), min = minimoSenha(v.u);
+  const erros = {};
+  if (senha.length < min) erros.senha = `A senha deve ter no mínimo ${min} caracteres.`;
+  else if (Buffer.byteLength(senha) > 72) erros.senha = 'A senha é longa demais (máximo de 72 caracteres).';
+  else if (senha !== req.body?.confirmarSenha) erros.confirmarSenha = 'As senhas não coincidem.';
+  if (Object.keys(erros).length) return res.status(400).json({ mensagem: 'Revise os campos destacados.', erros });
+
+  const hash = await bcrypt.hash(senha, BCRYPT_COST);
+  const t = agora();
+  db.transaction(() => {
+    db.prepare('UPDATE usuario SET senha_hash = ? WHERE id = ?').run(hash, v.u.id);
+    db.prepare('UPDATE token_recuperacao_senha SET usado_em = ? WHERE usuario_id = ? AND usado_em IS NULL').run(t, v.u.id);
+  })();
+  registrarEEnviar({
+    usuarioId: v.u.id, tipo: 'senha_alterada', para: v.u.email,
+    modelo: {
+      assunto: 'Sua senha do Arena+ foi alterada', titulo: 'Senha alterada', saudacao: `Olá, ${primeiroNome(v.u.nome)}!`,
+      paragrafos: [`A senha da sua conta foi alterada em ${t.slice(8, 10)}/${t.slice(5, 7)} às ${t.slice(11, 16)}.`],
+      observacao: 'Se não foi você, peça uma nova senha em "Esqueceu a senha?" na tela de login e avise a arena.',
+    },
+  });
+  emitirSessao(res, v.u); // o link provou que a pessoa tem acesso ao e-mail: já entra no sistema
+  res.json({ mensagem: 'Senha alterada.', redirecionarPara: inicioDo(v.u) });
+});
+
 router.post('/logout', (_req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.status(204).end(); });
 router.get('/me', exigirAuth, (req, res) => res.json({ usuario: publico(req.usuario), inicio: inicioDo(req.usuario) }));
 
-module.exports = { router, exigirAuth, exigirPerfil };
+module.exports = { router, exigirAuth, exigirPerfil, enviarLinkSenha };

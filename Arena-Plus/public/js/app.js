@@ -11,6 +11,7 @@
     sym('wrench', '<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17v3h3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
     sym('login', '<path d="M10 17l5-5-5-5M15 12H3M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/>'),
     sym('alert', '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>'),
+    sym('spark', '<path d="M11 3.5 12.9 9 18.5 11 12.9 13 11 18.5 9.1 13 3.5 11 9.1 9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/>'),
     sym('mail', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
     sym('copy', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
     sym('send', '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
@@ -53,6 +54,43 @@
     s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
     const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#i-${id}`);
     s.append(u); return s;
+  };
+
+  /** Marca de ocorrência de uma reserva: alerta com o número quando houve, visto apagado quando não houve. */
+  const marcaOcorrencia = (n, { soSeHouver = false } = {}) => {
+    const tem = Number(n) > 0;
+    if (!tem && soSeHouver) return null;
+    const txt = tem ? `${n} ocorrência${n > 1 ? 's' : ''} registrada${n > 1 ? 's' : ''}` : 'Sem ocorrência registrada';
+    return h('span', { class: `oc-marca ${tem ? 'tem' : 'sem'}`, title: txt, role: 'img', 'aria-label': txt },
+      ico(tem ? 'alert' : 'check'), tem ? String(n) : null);
+  };
+
+  /* ---------- Dias e preços da quadra (mesma regra do servidor, src/precos.js) ---------- */
+  const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const diaDaSemana = (data) => new Date(`${data}T12:00:00Z`).getUTCDay();
+  const hm = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const hmFim = (t) => (t === '00:00' ? 1440 : hm(t));
+  /** A quadra fica disponível nesta data (dias da semana marcados no cadastro)? */
+  const abreNoDia = (q, data) => !Array.isArray(q.diasSemana) || q.diasSemana.includes(diaDaSemana(data));
+  /** Faixa de preço especial (ex.: happy hour) que vale numa data e minuto do dia, ou null. */
+  const faixaDaHora = (q, data, minuto) => {
+    const d = diaDaSemana(data);
+    return (q.precos || []).find((f) => f.dias.includes(d) && hm(f.horaInicio) <= minuto && minuto < hmFim(f.horaFim)) || null;
+  };
+  /** Valor de uma reserva: cada hora pelo preço da faixa que a cobre ou pelo preço normal. */
+  const valorReserva = (q, data, iniMin, durMin) => {
+    let v = 0;
+    for (let m = iniMin; m < iniMin + durMin; m += 60) v += ((faixaDaHora(q, data, m)?.precoHora ?? q.precoHora) * Math.min(60, iniMin + durMin - m)) / 60;
+    return Math.round(v * 100) / 100;
+  };
+  /** "Seg a Sex", "Sáb e Dom", "Seg, Qua, Sex", "Todos os dias". */
+  const textoDias = (dias) => {
+    const ds = [...dias].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)); // segunda primeiro
+    if (ds.length === 7) return 'Todos os dias';
+    const pos = ds.map((d) => (d + 6) % 7);
+    if (ds.length > 2 && pos.every((v, i) => !i || v === pos[i - 1] + 1)) return `${DIAS_CURTOS[ds[0]]} a ${DIAS_CURTOS[ds.at(-1)]}`;
+    const n = ds.map((d) => DIAS_CURTOS[d]);
+    return n.length === 2 ? `${n[0]} e ${n[1]}` : n.join(', ');
   };
 
   /* ---------- API ---------- */
@@ -198,6 +236,8 @@
     document.documentElement.classList.remove('carregando');
     atualizarAvisos();
     setInterval(() => { if (!document.hidden) atualizarAvisos(); }, 30000);
+    // Assistente da arena com IA (botão no canto inferior direito): só para o administrador.
+    if (u.perfil === 'administrador') document.head.append(h('script', { src: '/js/ia-chat.js', defer: true }));
     return u;
   }
 
@@ -212,5 +252,5 @@
     el.setAttribute('aria-label', `${j.naoLidas} mensagem(ns) pendente(s)`);
   }
 
-  window.Arena = { h, ico, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar, atualizarAvisos };
+  window.Arena = { h, ico, marcaOcorrencia, DIAS_CURTOS, abreNoDia, faixaDaHora, valorReserva, textoDias, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar, atualizarAvisos };
 })();

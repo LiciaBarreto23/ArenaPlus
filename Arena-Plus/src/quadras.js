@@ -3,6 +3,7 @@ const express = require('express');
 const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');
 const { agora, horaEmMin, HORA_RE, dataValida, somarDias } = require('./tempo');
+const { diasDe, faixasDa, abreNoDia, motivoFechada } = require('./precos');
 
 const router = express.Router();
 const soAdmin = [exigirAuth, exigirPerfil('administrador')];
@@ -23,6 +24,7 @@ function formatar(q, { admin = false } = {}) {
   const o = {
     id: q.id, arena: { id: q.arena_id, nome: nomeArena.get(q.arena_id)?.nome ?? '' }, nome: q.nome, descricao: q.descricao ?? '', precoHora: dinheiro(q.preco_hora),
     horaAbertura: q.hora_abertura, horaFechamento: q.hora_fechamento, ativa: !!q.ativa,
+    diasSemana: diasDe(q.dias_semana), avisoIndisponivel: q.aviso_indisponivel ?? '', precos: faixasDa(q.id),
     modalidades: modalidadesDa.all(q.id),
   };
   if (admin) o.reservasFuturas = contarFuturas.get(q.id, agora()).n;
@@ -60,9 +62,53 @@ function validarQuadra(b) {
     if (existentes !== ids.length) e.modalidades = 'Há modalidade inválida na seleção.';
   }
 
+  // Dias da semana em que a quadra fica disponível (0 = domingo … 6 = sábado).
+  const dias = b.diasSemana === undefined ? [0, 1, 2, 3, 4, 5, 6]
+    : [...new Set((Array.isArray(b.diasSemana) ? b.diasSemana : []).map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+  if (!dias.length) e.diasSemana = 'Marque pelo menos um dia em que a quadra fica disponível.';
+  const aviso = String(b.avisoIndisponivel ?? '').trim().replace(/\s+/g, ' ');
+  if (aviso.length > 80) e.avisoIndisponivel = 'O aviso pode ter no máximo 80 caracteres.';
+
+  // Preços especiais por faixa de horário (ex.: happy hour).
+  const brutas = Array.isArray(b.precos) ? b.precos : [];
+  const precos = [];
+  const errosFaixa = [];
+  if (brutas.length > 10) e.precos = 'Cadastre no máximo 10 faixas de preço.';
+  brutas.slice(0, 10).forEach((f, i) => {
+    const n = i + 1;
+    const fNome = String(f?.nome ?? '').trim().replace(/\s+/g, ' ') || `Faixa ${n}`;
+    const fDias = [...new Set((Array.isArray(f?.dias) ? f.dias : []).map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+    const fIni = String(f?.horaInicio ?? ''), fFim = String(f?.horaFim ?? '');
+    const fPreco = Number(String(f?.precoHora ?? '').replace(',', '.'));
+    if (fNome.length > 40) errosFaixa.push(`Faixa ${n}: o nome pode ter no máximo 40 caracteres.`);
+    if (!fDias.length) errosFaixa.push(`${fNome}: marque pelo menos um dia.`);
+    else if (!e.diasSemana && fDias.some((d) => !dias.includes(d))) errosFaixa.push(`${fNome}: inclui dia em que a quadra não fica disponível.`);
+    if (!HORA_RE.test(fIni) || !HORA_RE.test(fFim) || horaEmMin(fIni) % 60 || fechamentoMin(fFim) % 60) errosFaixa.push(`${fNome}: use horas cheias no início e no fim.`);
+    else if (fechamentoMin(fFim) <= horaEmMin(fIni)) errosFaixa.push(`${fNome}: o fim deve ser depois do início.`);
+    else if (!e.horaAbertura && !e.horaFechamento && (horaEmMin(fIni) < horaEmMin(ab) || fechamentoMin(fFim) > fechamentoMin(fe)))
+      errosFaixa.push(`${fNome}: fique dentro do horário de funcionamento (${ab} às ${fe === '00:00' ? '24:00' : fe}).`);
+    if (!Number.isFinite(fPreco) || fPreco <= 0 || fPreco > 100000) errosFaixa.push(`${fNome}: informe um preço por hora maior que zero.`);
+    precos.push({ nome: fNome, dias: fDias, ini: fIni, fim: fFim, preco: dinheiro(fPreco) });
+  });
+  // Duas faixas não podem valer no mesmo dia e horário (o preço ficaria ambíguo).
+  if (!errosFaixa.length) {
+    for (let i = 0; i < precos.length; i++) for (let k = i + 1; k < precos.length; k++) {
+      const a = precos[i], c = precos[k];
+      if (a.dias.some((d) => c.dias.includes(d)) && horaEmMin(a.ini) < fechamentoMin(c.fim) && horaEmMin(c.ini) < fechamentoMin(a.fim))
+        errosFaixa.push(`"${a.nome}" e "${c.nome}" se sobrepõem no mesmo dia e horário.`);
+    }
+  }
+  if (errosFaixa.length) e.precos = errosFaixa.join(' ');
+
   const ativa = b.ativa === undefined ? true : b.ativa === true;
-  return { e, dados: { nome, descricao: descricao || null, preco: dinheiro(preco), ab, fe, ids, ativa } };
+  return { e, dados: { nome, descricao: descricao || null, preco: dinheiro(preco), ab, fe, ids, ativa, dias: dias.join(''), aviso: aviso || null, precos } };
 }
+
+const salvarPrecos = (quadraId, precos) => {
+  db.prepare('DELETE FROM quadra_preco WHERE quadra_id = ?').run(quadraId);
+  const ins = db.prepare('INSERT INTO quadra_preco (quadra_id, nome, dias, hora_inicio, hora_fim, preco_hora) VALUES (?,?,?,?,?,?)');
+  precos.forEach((f) => ins.run(quadraId, f.nome, f.dias.join(''), f.ini, f.fim, f.preco));
+};
 
 // O nome só precisa ser único dentro da mesma arena.
 const nomeEmUso = (arenaId, nome, ignorarId = 0) =>
@@ -128,9 +174,13 @@ router.get('/arenas/:id/agenda', exigirAuth, (req, res) => {
   if (ids.length) {
     const marc = ids.map(() => '?').join(',');
     ocupados = [
-      ...db.prepare(`SELECT quadra_id, inicio, fim, cliente_id FROM reserva
+      ...db.prepare(`SELECT id, quadra_id, inicio, fim, cliente_id,
+                            (SELECT COUNT(*) FROM ocorrencia o WHERE o.reserva_id = reserva.id) AS ocorrencias
+                     FROM reserva
                      WHERE quadra_id IN (${marc}) AND status IN ${OCUPAM} AND inicio < ? AND fim > ?`).all(...ids, fim, ini)
-        .map((r) => ({ quadraId: r.quadra_id, inicio: r.inicio, fim: r.fim, tipo: r.cliente_id === req.usuario.id ? 'minha' : 'reservado' })),
+        .map((r) => (r.cliente_id === req.usuario.id
+          ? { quadraId: r.quadra_id, inicio: r.inicio, fim: r.fim, tipo: 'minha', reservaId: r.id, ocorrencias: r.ocorrencias }
+          : { quadraId: r.quadra_id, inicio: r.inicio, fim: r.fim, tipo: 'reservado' })),
       ...db.prepare(`SELECT quadra_id, inicio, fim FROM bloqueio_horario WHERE quadra_id IN (${marc}) AND inicio < ? AND fim > ?`).all(...ids, fim, ini)
         .map((b) => ({ quadraId: b.quadra_id, inicio: b.inicio, fim: b.fim, tipo: 'bloqueado' })),
     ];
@@ -189,8 +239,10 @@ router.get('/quadras/:id/disponibilidade', exigirAuth, (req, res) => {
     .all(q.id, ignorar, fim, ini);
   const bloqueios = db.prepare('SELECT inicio, fim FROM bloqueio_horario WHERE quadra_id = ? AND inicio < ? AND fim > ?').all(q.id, fim, ini);
 
+  const fechada = !abreNoDia(q, data);
   res.json({
     data, agora: agora(), horaAbertura: q.hora_abertura, horaFechamento: q.hora_fechamento, precoHora: dinheiro(q.preco_hora),
+    fechada, motivoFechada: fechada ? motivoFechada(q, data) : null, precos: faixasDa(q.id),
     ocupados: [
       ...reservas.map((r) => ({ inicio: r.inicio, fim: r.fim, tipo: r.cliente_id === req.usuario.id ? 'minha' : 'reservado' })),
       ...bloqueios.map((b) => ({ inicio: b.inicio, fim: b.fim, tipo: 'bloqueado' })),
@@ -206,9 +258,11 @@ router.post('/quadras', ...soAdmin, (req, res) => {
 
   const id = db.transaction(() => {
     const { lastInsertRowid } = db.prepare(`
-      INSERT INTO quadra (arena_id, nome, descricao, preco_hora, hora_abertura, hora_fechamento, ativa) VALUES (?,?,?,?,?,?,?)`)
-      .run(req.usuario.id, d.nome, d.descricao, d.preco, d.ab, d.fe, d.ativa ? 1 : 0);
+      INSERT INTO quadra (arena_id, nome, descricao, preco_hora, hora_abertura, hora_fechamento, ativa, dias_semana, aviso_indisponivel)
+      VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(req.usuario.id, d.nome, d.descricao, d.preco, d.ab, d.fe, d.ativa ? 1 : 0, d.dias, d.aviso);
     salvarModalidades(lastInsertRowid, d.ids);
+    salvarPrecos(lastInsertRowid, d.precos);
     return lastInsertRowid;
   })();
   res.status(201).json({ quadra: formatar(buscar(id), { admin: true }), mensagem: 'Quadra cadastrada.' });
@@ -222,9 +276,11 @@ router.put('/quadras/:id', ...soAdmin, (req, res) => {
   if (Object.keys(e).length) return res.status(400).json({ mensagem: 'Revise os campos destacados.', erros: e });
 
   db.transaction(() => {
-    db.prepare(`UPDATE quadra SET nome = ?, descricao = ?, preco_hora = ?, hora_abertura = ?, hora_fechamento = ?, ativa = ? WHERE id = ?`)
-      .run(d.nome, d.descricao, d.preco, d.ab, d.fe, d.ativa ? 1 : 0, q.id);
+    db.prepare(`UPDATE quadra SET nome = ?, descricao = ?, preco_hora = ?, hora_abertura = ?, hora_fechamento = ?, ativa = ?,
+                dias_semana = ?, aviso_indisponivel = ? WHERE id = ?`)
+      .run(d.nome, d.descricao, d.preco, d.ab, d.fe, d.ativa ? 1 : 0, d.dias, d.aviso, q.id);
     salvarModalidades(q.id, d.ids);
+    salvarPrecos(q.id, d.precos);
   })();
   // Reservas já feitas mantêm o valor e o horário combinados; as novas regras valem para as próximas.
   res.json({ quadra: formatar(buscar(q.id), { admin: true }), mensagem: 'Alterações salvas.' });

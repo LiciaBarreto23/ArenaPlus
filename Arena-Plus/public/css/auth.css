@@ -107,3 +107,15 @@ input[readonly]{color:#55514b}
 @media (max-width:420px){.duas{grid-template-columns:minmax(0,1fr)}.abas .ico{display:none}.abas button{font-size:12px}}
 @media (prefers-reduced-motion:no-preference){.entrada,.botao{transition:border-color .15s,background .15s,box-shadow .15s}}
 @media (max-width:820px){.lateral.foto{display:none}}
+
+/* Recuperação de senha */
+.sucesso{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:20px;border-radius:12px;background:#e3f1ea;border:1px solid #b9dccd}
+.sucesso h2{margin:0;font-size:20px}
+.sucesso p{margin:0;font-size:15px;line-height:1.5;color:#2c3e37}
+.sucesso-ico{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#005440;color:#fff}
+.sucesso.invalido{background:#fef3f2;border-color:#fecdca}
+.sucesso.invalido .sucesso-ico{background:#b42318}
+.sucesso .botao{margin-top:6px;text-decoration:none}
+.botao.claro{background:#fff;color:#005440;border:1.5px solid #b9dccd}
+.botao.claro:hover{background:#f5fbf8}
+.dica-campo{margin:6px 0 0;font-size:12.5px;color:#6b6b66}

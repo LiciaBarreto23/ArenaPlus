@@ -73,6 +73,24 @@
             <input class="ctl" id="q-fecha" name="horaFechamento" type="time" step="3600" value="22:00">
             <p class="erro" data-erro="horaFechamento"></p></div>
 
+          <div class="campo inteiro bloco-form">
+            <span class="rotulo" id="q-dias-rot">Dias disponíveis</span>
+            <p class="dica-campo">Dias da semana em que a quadra pode ser reservada.</p>
+            <div class="chips" id="q-dias" role="group" aria-labelledby="q-dias-rot"></div>
+            <p class="erro" data-erro="diasSemana"></p>
+            <label class="sub-rotulo" for="q-aviso">Aviso para os dias indisponíveis <span class="opcional">(opcional)</span></label>
+            <input class="ctl" id="q-aviso" name="avisoIndisponivel" maxlength="80" placeholder="Ex.: Exclusiva para aulas nos dias de semana">
+            <p class="erro" data-erro="avisoIndisponivel"></p>
+          </div>
+
+          <div class="campo inteiro bloco-form">
+            <span class="rotulo">Preços por horário <span class="opcional">(opcional)</span></span>
+            <p class="dica-campo">Valores diferentes do preço normal em certos horários. Fora dessas faixas vale o preço por hora acima.</p>
+            <div id="q-faixas" class="faixas"></div>
+            <button class="btn claro sm" id="q-add-faixa" type="button"><svg class="ico p"><use href="#i-plus"/></svg>Adicionar faixa de preço</button>
+            <p class="erro" data-erro="precos"></p>
+          </div>
+
           <div class="campo inteiro"><label for="q-desc">Descrição <span class="opcional">(opcional)</span></label>
             <textarea class="ctl" id="q-desc" name="descricao" maxlength="500" rows="3" placeholder="Piso, cobertura, iluminação, capacidade…"></textarea>
             <p class="erro" data-erro="descricao"></p></div>

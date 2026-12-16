@@ -1,5 +1,7 @@
 (async () => {
-  const { h, ico, api, moeda, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar } = window.Arena;
+  const { h, ico, api, moeda, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar, DIAS_CURTOS, textoDias } = window.Arena;
+  const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]; // segunda primeiro
+  const hh = (t) => (t === '00:00' ? '24h' : `${Number(t.slice(0, 2))}h`);
   if (!(await iniciar({ perfil: 'administrador', pagina: 'quadras' }))) return;
 
   const $ = (s) => document.querySelector(s);
@@ -35,9 +37,13 @@
         h('p', { class: 'qmods' }, q.modalidades.map((m) => m.nome).join(' · ')),
         h('h3', { class: 'qnome' }, q.nome)),
       q.descricao && h('p', { class: 'qdesc' }, q.descricao),
+      q.diasSemana.length < 7 && q.avisoIndisponivel && h('p', { class: 'qaviso' }, ico('info', 'ico p'), q.avisoIndisponivel),
+      q.precos.length > 0 && h('ul', { class: 'qfaixas', 'aria-label': 'Preços por horário' }, q.precos.map((f) => h('li', {},
+        h('b', {}, f.nome), ` ${moeda(f.precoHora)}/h · ${textoDias(f.dias)}, ${hh(f.horaInicio)}–${hh(f.horaFim)}`))),
       h('p', { class: 'qinfo' },
         h('span', {}, ico('money'), `${moeda(q.precoHora)}/h`),
         h('span', {}, ico('clock'), `${q.horaAbertura} – ${fecha}`),
+        q.diasSemana.length < 7 && h('span', { class: 'qdias', title: q.avisoIndisponivel || '' }, ico('cal'), textoDias(q.diasSemana)),
         q.reservasFuturas > 0 && h('span', { class: 'qreservas' }, ico('cal'), `${q.reservasFuturas} reserva${q.reservasFuturas > 1 ? 's' : ''} futura${q.reservasFuturas > 1 ? 's' : ''}`)),
       h('div', { class: 'qrodape' },
         h('span', { class: `selo ${q.ativa ? 'verde' : 'cinza'}` }, q.ativa ? 'Disponível' : 'Desativada'),
@@ -68,6 +74,52 @@
   }
   const marcadas = () => new Set([...form.querySelectorAll('[name=modalidades]:checked')].map((c) => Number(c.value)));
 
+  /* ---------- Dias disponíveis ---------- */
+  const chipsDias = (nome, marcados, rotulo) => ORDEM_DIAS.map((d) => h('label', { class: 'chip' },
+    h('input', { type: 'checkbox', name: nome, value: d, checked: marcados.includes(d), 'aria-label': rotulo ? `${rotulo}: ${DIAS_CURTOS[d]}` : null }),
+    h('span', {}, DIAS_CURTOS[d])));
+  const diasMarcados = (raiz, nome) => [...raiz.querySelectorAll(`[name="${nome}"]:checked`)].map((c) => Number(c.value));
+
+  /* ---------- Preços por horário (faixas) ---------- */
+  let seqFaixa = 0;
+  const opcoesHora = (sel, valor, fim) => {
+    const abre = Number($('#q-abre').value.slice(0, 2)) || 0;
+    const fechaTxt = $('#q-fecha').value || '22:00';
+    const fecha = fechaTxt === '00:00' ? 24 : Number(fechaTxt.slice(0, 2));
+    const horas = [];
+    for (let x = fim ? abre + 1 : abre; x <= (fim ? fecha : fecha - 1); x++) horas.push(x);
+    if (!horas.length) horas.push(abre);
+    const v = (x) => (x === 24 ? '00:00' : `${String(x).padStart(2, '0')}:00`);
+    sel.replaceChildren(...horas.map((x) => h('option', { value: v(x) }, x === 24 ? '24:00' : v(x))));
+    if (valor && horas.some((x) => v(x) === valor)) sel.value = valor;
+    else sel.selectedIndex = fim ? sel.options.length - 1 : 0;
+  };
+  function linhaFaixa(f = {}) {
+    const id = ++seqFaixa;
+    const nome = h('input', { class: 'ctl', maxlength: 40, placeholder: 'Ex.: Happy hour', value: f.nome ?? '', 'aria-label': 'Nome da faixa' });
+    const preco = h('input', { class: 'ctl', inputmode: 'decimal', placeholder: '90,00', value: f.precoHora ? f.precoHora.toFixed(2).replace('.', ',') : '', 'aria-label': 'Preço por hora na faixa' });
+    const ini = h('select', { class: 'ctl', 'aria-label': 'Início da faixa' }), fim = h('select', { class: 'ctl', 'aria-label': 'Fim da faixa' });
+    opcoesHora(ini, f.horaInicio, false); opcoesHora(fim, f.horaFim, true);
+    const quadraDias = diasMarcados(form, 'q-dias');
+    const linha = h('div', { class: 'faixa', 'data-faixa': id },
+      h('div', { class: 'faixa-topo' },
+        h('label', { class: 'faixa-campo nome' }, h('small', {}, 'Nome'), nome),
+        h('label', { class: 'faixa-campo' }, h('small', {}, 'Preço por hora'), h('div', { class: 'prefixo' }, h('span', {}, 'R$'), preco)),
+        h('button', { class: 'icone perigo', type: 'button', title: 'Remover faixa', 'aria-label': 'Remover faixa de preço', onclick: () => linha.remove() }, ico('trash', 'ico p'))),
+      h('div', { class: 'faixa-linha' },
+        h('div', { class: 'chips mini', role: 'group', 'aria-label': 'Dias da faixa' }, chipsDias(`fd-${id}`, f.dias ?? quadraDias, 'Dia da faixa')),
+        h('div', { class: 'faixa-horas' }, h('small', {}, 'das'), ini, h('small', {}, 'às'), fim)));
+    linha.ler = () => ({ nome: nome.value, precoHora: preco.value, dias: diasMarcados(linha, `fd-${id}`), horaInicio: ini.value, horaFim: fim.value });
+    linha.atualizarHoras = () => { opcoesHora(ini, ini.value, false); opcoesHora(fim, fim.value, true); };
+    return linha;
+  }
+  $('#q-add-faixa').addEventListener('click', () => {
+    const l = linhaFaixa();
+    $('#q-faixas').append(l);
+    l.querySelector('input').focus();
+  });
+  for (const id of ['#q-abre', '#q-fecha']) $(id).addEventListener('change', () => $('#q-faixas').querySelectorAll('.faixa').forEach((l) => l.atualizarHoras()));
+
   function abrir(q = null) {
     estado.editando = q;
     limparErros(form);
@@ -81,6 +133,9 @@
     $('#q-desc').value = q?.descricao ?? '';
     $('#q-ativa').checked = q ? q.ativa : true;
     desenharModalidades(new Set(q?.modalidades.map((m) => m.id) ?? []));
+    $('#q-dias').replaceChildren(...chipsDias('q-dias', q?.diasSemana ?? [0, 1, 2, 3, 4, 5, 6]));
+    $('#q-aviso').value = q?.avisoIndisponivel ?? '';
+    $('#q-faixas').replaceChildren(...(q?.precos ?? []).map(linhaFaixa));
     dlg.showModal();
     $('#q-nome').focus();
   }
@@ -107,6 +162,8 @@
       nome: $('#q-nome').value, precoHora: $('#q-preco').value, descricao: $('#q-desc').value,
       horaAbertura: $('#q-abre').value, horaFechamento: $('#q-fecha').value,
       modalidades: [...marcadas()], ativa: $('#q-ativa').checked,
+      diasSemana: diasMarcados(form, 'q-dias'), avisoIndisponivel: $('#q-aviso').value,
+      precos: [...$('#q-faixas').querySelectorAll('.faixa')].map((l) => l.ler()),
     };
     const q = estado.editando;
     const { ok, j } = await ocupado($('#q-salvar'), () => api(q ? 'PUT' : 'POST', q ? `/api/quadras/${q.id}` : '/api/quadras', corpo));

@@ -1,7 +1,7 @@
 /* Calendário de reservas da arena (dia, semana ou mês, filtro de quadra e modalidade).
    Compartilhado: o administrador só consulta; a equipe opera (opções aoClicarReserva, aoClicarLivre, aoClicarBloqueio). */
 window.ArenaAgenda = (opts) => {
-  const { h, ico, api, moeda, toast } = window.Arena;
+  const { h, ico, api, moeda, toast, abreNoDia } = window.Arena;
 
   const $ = (s) => document.querySelector(s);
   const cal = $('#cal');
@@ -99,6 +99,7 @@ window.ArenaAgenda = (opts) => {
     for (const q of f.quadras) {
       const abre = emMin(q.horaAbertura), fecha = fechaMin(q);
       for (const d of diasVisiveis) {
+        if (!abreNoDia(q, d)) continue; // dia em que a quadra não fica disponível
         aberto += fecha - abre;
         for (const r of rs.filter((x) => x.quadraId === q.id && x.inicio.startsWith(d)))
           ocupado += Math.max(0, Math.min(minNoDia(r.fim, d), fecha) - Math.max(minNoDia(r.inicio, d), abre));
@@ -157,16 +158,17 @@ window.ArenaAgenda = (opts) => {
         h('td', {}, h('b', {}, `${String(d.dia).padStart(2, '0')}/${String(d.mes + 1).padStart(2, '0')} · ${SEM[d.sem]}`), h('small', {}, `${r.inicio.slice(11)} – ${r.fim.slice(11)}`)),
         h('td', {}, h('b', {}, r.cliente.nome), h('small', {}, r.cliente.email)),
         h('td', {}, r.quadra, h('small', {}, r.modalidade)),
-        h('td', { class: 'opc' }, r.origem === 'balcao' ? 'Balcão' : 'Online', r.ocorrencias > 0 && h('small', { class: 'tem-oc' }, `${r.ocorrencias} ocorrência${r.ocorrencias > 1 ? 's' : ''}`)),
+        h('td', { class: 'opc' }, r.origem === 'balcao' ? 'Balcão' : 'Online'),
+        h('td', { class: 'col-oc' }, window.Arena.marcaOcorrencia(r.ocorrencias)),
         h('td', { class: 'num' }, moeda(r.valorTotal)),
         h('td', {}, h('span', { class: `selo ${cls}` }, rot)),
         h('td', { class: 'num' }, h('button', { class: 'btn claro sm', type: 'button', onclick: (e) => { e.stopPropagation(); abrir(); }, 'aria-label': `Ver reserva de ${r.cliente.nome}` }, 'Ver')));
     };
     cal.replaceChildren(h('table', { class: 'tabela tabela-lista' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Data / hora'), h('th', {}, 'Cliente'), h('th', {}, 'Quadra'), h('th', { class: 'opc' }, 'Origem'),
-        h('th', { class: 'num' }, 'Valor'), h('th', {}, 'Situação'), h('th', {}, h('span', { class: 'sr' }, 'Ações')))),
+        h('th', { class: 'col-oc' }, 'Ocorrência'), h('th', { class: 'num' }, 'Valor'), h('th', {}, 'Situação'), h('th', {}, h('span', { class: 'sr' }, 'Ações')))),
       h('tbody', {}, itens.map(linha)),
-      h('tfoot', {}, h('tr', {}, h('td', { colspan: 4 }, `${itens.length} ${itens.length > 1 ? 'aluguéis' : 'aluguel'} · cancelados e faltas não entram no total`),
+      h('tfoot', {}, h('tr', {}, h('td', { colspan: 5 }, `${itens.length} ${itens.length > 1 ? 'aluguéis' : 'aluguel'} · cancelados e faltas não entram no total`),
         h('td', { class: 'num' }, h('b', {}, moeda(total))), h('td', { colspan: 2 })))));
     cal.scrollTop = 0; cal.scrollLeft = 0;
   }
@@ -176,11 +178,10 @@ window.ArenaAgenda = (opts) => {
     return h('button', {
       type: 'button', class: `bloco ${cls}`, ...extra,
       title: `${r.cliente.nome} · ${r.modalidade} · ${rot}`,
-      'aria-label': `${r.cliente.nome}, ${r.inicio.slice(11)} às ${r.fim.slice(11)}, ${r.modalidade}, ${rot}. Ver detalhes`,
+      'aria-label': `${r.cliente.nome}, ${r.inicio.slice(11)} às ${r.fim.slice(11)}, ${r.modalidade}, ${rot}, ${r.ocorrencias > 0 ? `${r.ocorrencias} ocorrência(s)` : 'sem ocorrência'}. Ver detalhes`,
       onclick: () => opts.aoClicarReserva?.(r, estado.dados),
-    }, h('b', {}, r.cliente.nome), h('small', {}, `${r.inicio.slice(11)}–${r.fim.slice(11)} · ${r.modalidade}`),
-    (r.origem === 'balcao' || r.ocorrencias > 0) && h('span', { class: 'bloco-tags' },
-      r.origem === 'balcao' && h('i', {}, 'Balcão'), r.ocorrencias > 0 && h('i', { class: 'oc' }, `${r.ocorrencias} ocorrência${r.ocorrencias > 1 ? 's' : ''}`)));
+    }, window.Arena.marcaOcorrencia(r.ocorrencias), h('b', {}, r.cliente.nome), h('small', {}, `${r.inicio.slice(11)}–${r.fim.slice(11)} · ${r.modalidade}`),
+    r.origem === 'balcao' && h('span', { class: 'bloco-tags' }, h('i', {}, 'Balcão')));
   }
 
   /** Dia (colunas = quadras) e semana (colunas = dias). */
@@ -190,7 +191,8 @@ window.ArenaAgenda = (opts) => {
     resumo(f, datas);
     const agregado = estado.visao === 'semana' && f.quadras.length > 1; // semana com várias quadras: resumo por horário
     const colunas = estado.visao === 'dia'
-      ? f.quadras.map((q) => ({ dia: estado.ref, quadras: [q], titulo: q.nome, sub: `${moeda(q.precoHora)}/h` }))
+      ? f.quadras.map((q) => ({ dia: estado.ref, quadras: [q], titulo: q.nome,
+          sub: abreNoDia(q, estado.ref) ? `${moeda(q.precoHora)}/h` : `Indisponível neste dia${q.avisoIndisponivel ? ` · ${q.avisoIndisponivel}` : ''}` }))
       : datas.map((d) => ({ dia: d, quadras: f.quadras, titulo: SEM[p(d).sem], sub: p(d).dia }));
 
     const iniH = Math.floor(Math.min(...f.quadras.map((q) => emMin(q.horaAbertura))) / 60);
@@ -213,7 +215,7 @@ window.ArenaAgenda = (opts) => {
       colunas.forEach((c, i) => {
         const pos = `grid-row:${lin};grid-column:${i + 2}`;
         const passado = c.dia < diaAgora || (c.dia === diaAgora && s < minAgora);
-        const abertas = c.quadras.filter((q) => emMin(q.horaAbertura) <= s && e <= fechaMin(q));
+        const abertas = c.quadras.filter((q) => emMin(q.horaAbertura) <= s && e <= fechaMin(q) && abreNoDia(q, c.dia));
         const agora = c.dia === diaAgora && s <= minAgora && minAgora < e ? ' agora-linha' : '';
         if (!agregado) {
           // Equipe: horário livre vira botão para nova reserva (no balcão vale também a hora em andamento).
@@ -287,12 +289,15 @@ window.ArenaAgenda = (opts) => {
     for (const d of datas) {
       const rs = f.reservas.filter((r) => r.inicio.startsWith(d));
       const fora = p(d).mes !== mes;
-      const lista = rs.slice(0, 3).map((r) => h('span', { class: `mes-item ${STATUS[r.status]?.[0] || ''}` }, h('i'), `${r.inicio.slice(11)} ${r.cliente.nome.split(' ')[0]}`));
+      const lista = rs.slice(0, 3).map((r) => h('span', { class: `mes-item ${STATUS[r.status]?.[0] || ''}` }, h('i'), `${r.inicio.slice(11)} ${r.cliente.nome.split(' ')[0]}`,
+        window.Arena.marcaOcorrencia(r.ocorrencias, { soSeHouver: true })));
+      const ocDia = rs.reduce((s, r) => s + (r.ocorrencias || 0), 0);
       grade.append(h('button', {
         type: 'button', class: `mes-dia ${fora ? 'fora' : ''} ${d === diaAgora ? 'hoje' : ''}`,
         'aria-label': `${p(d).dia} de ${MES_LONGO[p(d).mes]}: ${rs.length} reserva(s). Abrir o dia`,
         onclick: () => { estado.visao = 'dia'; estado.ref = d; carregar(); },
-      }, h('span', { class: 'mes-num' }, p(d).dia), rs.length > 0 && h('span', { class: 'mes-qtd' }, `${rs.length} reserva${rs.length > 1 ? 's' : ''}`),
+      }, h('span', { class: 'mes-num' }, p(d).dia, window.Arena.marcaOcorrencia(ocDia, { soSeHouver: true })),
+      rs.length > 0 && h('span', { class: 'mes-qtd' }, `${rs.length} reserva${rs.length > 1 ? 's' : ''}`),
       lista, rs.length > 3 && h('span', { class: 'mes-mais' }, `+${rs.length - 3} mais`)));
     }
     $('#dica-visao').textContent = 'Clique num dia para ver a agenda completa dele.';

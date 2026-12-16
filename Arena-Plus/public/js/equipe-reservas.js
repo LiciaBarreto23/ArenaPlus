@@ -2,7 +2,7 @@
    check-in/out (US14), bloqueio de horários (US15) e ocorrências (US16).
    Administrador (US18): a mesma gestão, sem o painel de check-in do dia e com o resumo do período. */
 (async () => {
-  const { h, ico, api, moeda, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar } = window.Arena;
+  const { h, ico, api, moeda, faixaDaHora, valorReserva, duracao, dataLonga, dataCurta, toast, limparErros, mostrarErros, ocupado, confirmar, iniciar } = window.Arena;
   const perfil = document.body.dataset.perfil || 'funcionario';
   if (!(await iniciar({ perfil, pagina: 'reservas' }))) return;
 
@@ -253,6 +253,11 @@
 
   function desenharHorarios() {
     const j = est.disp, data = $('#r-data').value, dur = Number($('#r-dur').value), box = $('#r-horarios');
+    if (j.fechada) { // dia em que a quadra não fica disponível
+      est.hora = null;
+      box.replaceChildren(h('p', { class: 'sem-horario fechada', style: 'grid-column:1/-1' }, ico('info', 'ico p'), j.motivoFechada));
+      return resumoR();
+    }
     const abre = emMin(j.horaAbertura), fecha = j.horaFechamento === '00:00' ? 1440 : emMin(j.horaFechamento);
     const agora = j.agora.slice(0, 10) === data ? emMin(j.agora.slice(11)) : j.agora.slice(0, 10) > data ? Infinity : -1;
     const ocup = j.ocupados.map((o) => ({ ini: minNoDia(o.inicio, data), fim: minNoDia(o.fim, data) }));
@@ -261,11 +266,14 @@
       const passou = s + 60 <= agora;          // no balcão vale a hora em andamento
       const livre = !passou && !ocup.some((o) => o.ini < s + dur && o.fim > s);
       const rot = hhmm(s);
-      slots.push(h('button', { type: 'button', class: 'slot', disabled: !livre, 'aria-label': `${rot}${livre ? '' : passou ? ', horário passado' : ', ocupado'}`,
-        onclick: () => { est.hora = rot; desenharHorarios(); } }, rot));
+      const faixa = faixaDaHora(j, data, s);
+      slots.push(h('button', { type: 'button', class: `slot ${faixa ? 'com-faixa' : ''}`, disabled: !livre, 'data-hora': rot,
+        title: faixa ? `${faixa.nome}: ${moeda(faixa.precoHora)}/h` : null,
+        'aria-label': `${rot}${faixa ? `, ${faixa.nome} ${moeda(faixa.precoHora)} por hora` : ''}${livre ? '' : passou ? ', horário passado' : ', ocupado'}`,
+        onclick: () => { est.hora = rot; desenharHorarios(); } }, rot, faixa && h('small', {}, faixa.nome)));
     }
-    if (est.hora && !slots.some((b) => !b.disabled && b.textContent === est.hora)) est.hora = null;
-    slots.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === est.hora)));
+    if (est.hora && !slots.some((b) => !b.disabled && b.dataset.hora === est.hora)) est.hora = null;
+    slots.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hora === est.hora)));
     box.replaceChildren(...(slots.some((b) => !b.disabled) ? slots
       : [h('p', { class: 'sem-horario', style: 'grid-column:1/-1' }, 'Nenhum horário livre nesta data para essa duração.')]));
     resumoR();
@@ -276,7 +284,7 @@
     $('#r-resumo').hidden = !(q && est.hora && data);
     if ($('#r-resumo').hidden) return;
     $('#r-quando').textContent = `${dataLonga(data, agenda.dados.agora.slice(0, 10))} · ${est.hora} – ${hhmm(emMin(est.hora) + dur)} (${duracao(dur)})`;
-    $('#r-total').textContent = moeda((q.precoHora * dur) / 60);
+    $('#r-total').textContent = moeda(valorReserva(q, data, emMin(est.hora), dur));
   }
 
   $('#r-quadra').addEventListener('change', () => { preencherModalidades(Number($('#r-mod').value)); est.hora = null; atualizarHorarios(); });

@@ -3,6 +3,7 @@ const express = require('express');
 const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');
 const { agora, dataValida, somarDias } = require('./tempo');
+const { diasDe, faixasDa, diaDaSemana } = require('./precos');
 
 const router = express.Router();
 router.use(exigirAuth, exigirPerfil('administrador'));
@@ -42,6 +43,7 @@ function montarAgenda(arenaId, inicio, dias) {
     .map((q) => ({
       id: q.id, nome: q.nome, ativa: !!q.ativa, precoHora: dinheiro(q.preco_hora),
       horaAbertura: q.hora_abertura, horaFechamento: q.hora_fechamento, modalidades: modalidadesDa.all(q.id),
+      diasSemana: diasDe(q.dias_semana), avisoIndisponivel: q.aviso_indisponivel ?? '', precos: faixasDa(q.id),
     }));
 
   const ids = quadras.map((q) => q.id);
@@ -115,7 +117,9 @@ function indicadores(reservas, quadras, ini, fim) {
   const abertas = quadras.filter((q) => q.ativa);
   const minHora = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const horasAbertas = (q) => ((q.hora_fechamento === '00:00' ? 1440 : minHora(q.hora_fechamento)) - minHora(q.hora_abertura)) / 60;
-  const disponiveis = abertas.reduce((s, q) => s + horasAbertas(q) * dias.length, 0);
+  // Só contam os dias da semana em que cada quadra fica disponível.
+  const diasAbertos = (q) => dias.filter((d) => diasDe(q.dias_semana).includes(diaDaSemana(d))).length;
+  const disponiveis = abertas.reduce((s, q) => s + horasAbertas(q) * diasAbertos(q), 0);
   const duracaoH = (r) => (minutos(r.fim) - minutos(r.inicio)) / 60;
   const reservadas = validas.reduce((s, r) => s + duracaoH(r), 0);
 
@@ -131,6 +135,12 @@ function indicadores(reservas, quadras, ini, fim) {
     const x = porModalidade.get(r.modalidade_id) ?? { id: r.modalidade_id, nome: r.modalidade, reservas: 0, valor: 0 };
     x.reservas += 1; x.valor += Number(r.valor_total); porModalidade.set(r.modalidade_id, x);
   }
+  // Dia da semana: total de aluguéis e média por dia (o período pode ter quantidades diferentes de cada dia).
+  const NOMES_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const diaSemana = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
+  const porSemana = NOMES_SEMANA.map((nome, i) => ({ dia: i, nome, reservas: 0, horas: 0, valor: 0, ocorrenciasNoPeriodo: dias.filter((d) => diaSemana(d) === i).length }));
+  for (const r of validas) { const x = porSemana[diaSemana(r.inicio.slice(0, 10))]; x.reservas += 1; x.horas += duracaoH(r); x.valor += Number(r.valor_total); }
+
   const porDia = new Map(dias.map((d) => [d, { data: d, reservas: 0, valor: 0 }]));
   for (const r of validas) { const x = porDia.get(r.inicio.slice(0, 10)); if (x) { x.reservas += 1; x.valor += Number(r.valor_total); } }
 
@@ -146,15 +156,19 @@ function indicadores(reservas, quadras, ini, fim) {
     quadras: abertas.map((q) => {
       const rs = validas.filter((r) => r.quadra_id === q.id);
       const h = rs.reduce((s, r) => s + duracaoH(r), 0);
-      return { id: q.id, nome: q.nome, reservas: rs.length, valor: dinheiro(rs.reduce((s, r) => s + Number(r.valor_total), 0)), ocupacao: pct(h, horasAbertas(q) * dias.length) };
+      return { id: q.id, nome: q.nome, reservas: rs.length, valor: dinheiro(rs.reduce((s, r) => s + Number(r.valor_total), 0)), ocupacao: pct(h, horasAbertas(q) * diasAbertos(q)) };
     }).sort((a, b) => b.ocupacao - a.ocupacao),
     porDia: [...porDia.values()].map((d) => ({ ...d, valor: dinheiro(d.valor) })),
+    porDiaSemana: [1, 2, 3, 4, 5, 6, 0].map((i) => porSemana[i]).map((x) => ({
+      dia: x.dia, nome: x.nome, reservas: x.reservas, horas: x.horas, valor: dinheiro(x.valor),
+      mediaPorDia: x.ocorrenciasNoPeriodo ? Math.round((x.reservas / x.ocorrenciasNoPeriodo) * 10) / 10 : 0,
+    })),
   };
 }
 
-router.get('/dashboard', (req, res) => {
-  const arenaId = req.usuario.id;
-  const chave = PERIODOS[req.query.periodo] ? req.query.periodo : 'mes';
+/** Dados do dashboard de uma arena num período: usados pela tela (US17) e pela análise com IA (US21/US22). */
+function dadosDashboard(arenaId, periodo) {
+  const chave = PERIODOS[periodo] ? periodo : 'mes';
   const hoje = agora().slice(0, 10);
   const { ini, fim, anterior } = intervalo(chave, hoje);
 
@@ -169,6 +183,15 @@ router.get('/dashboard', (req, res) => {
 
   const atual = indicadores(buscar(ini, fim), quadras, ini, fim);
   const ant = indicadores(buscar(anterior.ini, anterior.fim), quadras, anterior.ini, anterior.fim);
+  return {
+    chave, ini, fim, anterior, atual, ant,
+    periodo: { chave, rotulo: PERIODOS[chave], inicio: ini, fim: somarDias(fim, -1), anterior: { inicio: anterior.ini, fim: somarDias(anterior.fim, -1) } },
+  };
+}
+
+router.get('/dashboard', (req, res) => {
+  const arenaId = req.usuario.id;
+  const { periodo, atual, ant } = dadosDashboard(arenaId, req.query.periodo);
 
   // Atividades recentes da arena (independem do período).
   const atividades = db.prepare(`
@@ -186,8 +209,7 @@ router.get('/dashboard', (req, res) => {
     ) WHERE substr(quando, 1, 16) <= ? ORDER BY substr(quando, 1, 16) DESC LIMIT 8`).all(arenaId, arenaId, arenaId, agora());
 
   res.json({
-    periodo: { chave, rotulo: PERIODOS[chave], inicio: ini, fim: somarDias(fim, -1), anterior: { inicio: anterior.ini, fim: somarDias(anterior.fim, -1) } },
-    periodos: PERIODOS, agora: agora(), atual,
+    periodo, periodos: PERIODOS, agora: agora(), atual,
     anterior: { faturamento: ant.faturamento, reservas: ant.reservas, ocupacao: ant.ocupacao, taxaCancelamento: ant.taxaCancelamento },
     atividades: atividades.map((a) => ({ tipo: a.tipo, quando: a.quando.slice(0, 16), cliente: a.cliente, quadra: a.quadra, modalidade: a.modalidade, origem: a.origem, inicio: a.inicio })),
   });
@@ -278,4 +300,4 @@ router.delete('/convites/:id', (req, res) => {
   res.status(204).end();
 });
 
-module.exports = { router, rotaAgenda };
+module.exports = { router, rotaAgenda, dadosDashboard, PERIODOS };

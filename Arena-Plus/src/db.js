@@ -156,6 +156,104 @@ for (const q of db.prepare("SELECT id, hora_abertura a, hora_fechamento f FROM q
   db.prepare('UPDATE quadra SET hora_abertura = ?, hora_fechamento = ? WHERE id = ?').run(q.a.slice(3) === '00' ? q.a : a, f, q.id);
 }
 
+// Quadras: dias da semana em que ficam disponíveis (0 = domingo … 6 = sábado) e aviso para os outros dias
+// (ex.: "Exclusiva para aulas nos dias de semana"), e preços especiais por faixa de horário (ex.: happy hour).
+if (!db.prepare('PRAGMA table_info(quadra)').all().some((c) => c.name === 'dias_semana')) {
+  db.exec("ALTER TABLE quadra ADD COLUMN dias_semana TEXT NOT NULL DEFAULT '0123456'");
+  db.exec('ALTER TABLE quadra ADD COLUMN aviso_indisponivel TEXT');
+}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS quadra_preco (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    quadra_id   INTEGER NOT NULL REFERENCES quadra(id) ON DELETE CASCADE,
+    nome        TEXT    NOT NULL,
+    dias        TEXT    NOT NULL,             -- dias da semana em que vale (ex.: '12345' = segunda a sexta)
+    hora_inicio TEXT    NOT NULL,             -- HH:00
+    hora_fim    TEXT    NOT NULL,             -- HH:00 ('00:00' = meia-noite)
+    preco_hora  REAL    NOT NULL CHECK (preco_hora > 0)
+  );
+  CREATE INDEX IF NOT EXISTS ix_quadra_preco_quadra ON quadra_preco (quadra_id);
+`);
+
+// US03 — Recuperação de senha: guarda só o hash do token enviado por e-mail (válido por 1 hora, uso único).
+// US09 — Notificações por e-mail: registro de cada envio e do resultado (enviado/falhou), para conferência.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS token_recuperacao_senha (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+    token_hash TEXT    NOT NULL UNIQUE,
+    expira_em  TEXT    NOT NULL,
+    usado_em   TEXT,
+    criado_em  TEXT    NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_token_usuario ON token_recuperacao_senha (usuario_id);
+
+  CREATE TABLE IF NOT EXISTS notificacao_email (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id   INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+    reserva_id   INTEGER REFERENCES reserva(id) ON DELETE SET NULL,
+    tipo         TEXT    NOT NULL CHECK (tipo IN ('reserva_registrada','confirmacao','inicio','alteracao','cancelamento',
+                                                  'ocorrencia','lembrete','recuperacao_senha','senha_alterada','boas_vindas')),
+    assunto      TEXT    NOT NULL,
+    status_envio TEXT    NOT NULL DEFAULT 'pendente' CHECK (status_envio IN ('pendente','enviado','falhou')),
+    tentativas   INTEGER NOT NULL DEFAULT 0,
+    erro         TEXT,
+    criada_em    TEXT    NOT NULL,
+    enviada_em   TEXT
+  );
+  CREATE INDEX IF NOT EXISTS ix_notificacao_reserva ON notificacao_email (reserva_id, tipo);
+  -- Um lembrete por reserva, mesmo com o servidor verificando de tempos em tempos.
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_notificacao_lembrete ON notificacao_email (reserva_id) WHERE tipo = 'lembrete';
+`);
+
+// Épico 5 — Análise de dados com IA (US21) e indicadores/insights explicáveis (US22).
+// Cada análise guarda os dados agregados que foram enviados ao modelo (dados_entrada) e a resposta dele (resultado).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS analise_ia (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    solicitada_por INTEGER NOT NULL REFERENCES usuario(id),
+    tipo           TEXT NOT NULL DEFAULT 'dashboard' CHECK (tipo IN ('dashboard')),
+    periodo_inicio TEXT NOT NULL,
+    periodo_fim    TEXT NOT NULL,
+    modelo_ia      TEXT NOT NULL,
+    dados_entrada  TEXT NOT NULL,
+    resultado      TEXT,
+    status         TEXT NOT NULL CHECK (status IN ('concluida','regras','erro')),
+    gerada_em      TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_analise_ia_usuario ON analise_ia (solicitada_por, gerada_em);
+
+  CREATE TABLE IF NOT EXISTS indicador_dashboard (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    analise_id     INTEGER NOT NULL REFERENCES analise_ia(id) ON DELETE CASCADE,
+    chave          TEXT NOT NULL,
+    nome           TEXT NOT NULL,
+    valor_sistema  REAL NOT NULL,
+    valor_ia       REAL,
+    unidade        TEXT NOT NULL,
+    periodo_inicio TEXT NOT NULL,
+    periodo_fim    TEXT NOT NULL,
+    explicacao     TEXT NOT NULL,
+    atualizado_em  TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_indicador_analise ON indicador_dashboard (analise_id);
+
+  CREATE TABLE IF NOT EXISTS insight_ia (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    analise_id        INTEGER NOT NULL REFERENCES analise_ia(id) ON DELETE CASCADE,
+    indicador_id      INTEGER REFERENCES indicador_dashboard(id) ON DELETE SET NULL,
+    titulo            TEXT NOT NULL,
+    descricao         TEXT NOT NULL,
+    tipo              TEXT NOT NULL CHECK (tipo IN ('alerta','oportunidade','tendencia','destaque')),
+    prioridade        TEXT NOT NULL CHECK (prioridade IN ('alta','media','baixa')),
+    sugestao          TEXT,
+    evidencias        TEXT NOT NULL,
+    explicacao_origem TEXT NOT NULL,
+    criado_em         TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ix_insight_analise ON insight_ia (analise_id);
+`);
+
 const semear = db.prepare('INSERT OR IGNORE INTO modalidade (nome) VALUES (?)');
 for (const m of ['Futebol Society', 'Futsal', 'Vôlei', 'Vôlei de Praia', 'Beach Tennis', 'Futevôlei', 'Tênis', 'Padel', 'Basquete'])
   semear.run(m);
