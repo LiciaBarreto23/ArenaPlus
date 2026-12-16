@@ -24,31 +24,14 @@ No Windows, se o PowerShell bloquear o `npm`, use `npm.cmd` (ex.: `npm.cmd start
 | ArenaBeach | Administradora e funcionário | contas já cadastradas | senha definida no cadastro |
 | — | Atletas de teste | `*@teste.arenaplus` | `teste123` |
 
-## Preparar o banco para a entrega
-Com o servidor **parado**:
-```bash
-npm run entrega:preparar            # cria a ArenaSummer, popula as reservas e simula os e-mails
-npm run entrega:preparar -- --emails # refaz só a simulação dos e-mails
-```
-O script (`scripts/preparar-entrega.js`):
-1. Cria a arena **ArenaSummer** (administradora, funcionário já vinculado e 3 quadras: *Society Summer* com happy hour
-   de seg a sex 14h–17h, *Quadra Poliesportiva* com manhã promocional e *Areia Summer* só aos sábados e domingos),
-   um bloqueio de manutenção e uma conversa de cliente.
-2. Popula reservas com os **atletas já cadastrados**: ArenaBeach de 01/12 a 20/12 e ArenaSummer de 01/11 a 20/12,
-   respeitando horário, dias disponíveis, preços por faixa, bloqueios e conflitos. Passado: concluídas (com
-   check-in/check-out), canceladas, faltas e ocorrências; futuro: pendentes ou confirmadas.
-3. Simula os **e-mails** que o sistema teria enviado em cada reserva (registrada, confirmada, lembrete, partida
-   começou, ocorrência, cancelamento), com a data em que teriam saído. Nada é enviado de verdade: os e-mails vão para
-   `notificacao_email` e para a caixa de saída local `http://localhost:3000/dev/emails` (com busca).
-4. Remove as análises de IA salvas (gere de novo no dashboard).
-
-Outros comandos de banco:
-```bash
-npm run db:popular -- "Quadra 1" 2026-11   # popula uma quadra num mês (cria atletas de teste se faltarem)
-npm run db:manter-reservas -- <email> <id> [<id> ...]   # deixa o atleta só com essas reservas
-npm run db:limpar-reservas                 # apaga só as reservas
-npm run db:zerar                           # apaga o banco inteiro
-```
+## Dados de demonstração
+O banco de demonstração (`data/arena.db`) vem populado. Ele fica fora do Git (`.gitignore`): para entregar com os dados, envie a pasta `data` junto (com o servidor parado).
+- **ArenaBeach**: reservas de novembro a 20/12, conversas de atletas com a arena e ocorrências.
+- **ArenaSummer** (contas acima): 3 quadras (*Society Summer* com happy hour de seg a sex 14h–17h, *Quadra
+  Poliesportiva* com manhã promocional e *Areia Summer* só aos sábados e domingos), reservas de novembro a 20/12,
+  um bloqueio de manutenção e uma conversa de cliente.
+- Os e-mails que o sistema teria enviado em cada reserva estão em `notificacao_email` e na caixa de saída local
+  `http://localhost:3000/dev/emails` (com busca), sem envio real.
 
 ## Telas
 | Rota | Perfil | Protótipo |
