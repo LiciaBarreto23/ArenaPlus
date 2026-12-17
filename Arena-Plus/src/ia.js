@@ -1,15 +1,4 @@
 // Épico 5 — US21 (análise de dados com IA) e US22 (indicadores e insights explicáveis).
-//
-// Como funciona:
-//   1. O sistema calcula os indicadores no banco (mesmos números do dashboard) e transforma em uma lista de
-//      FATOS com id, descrição, valor e unidade. Nenhum dado pessoal de cliente entra nessa lista.
-//   2. Os fatos vão para um modelo de linguagem pré-treinado rodando LOCALMENTE no Ollama. A resposta é forçada
-//      a seguir um JSON Schema: resumo, indicadores em destaque, insights com evidências e os gráficos que
-//      devem compor o dashboard (a IA escolhe num catálogo fixo; não inventa gráfico nem dado).
-//   3. O servidor confere a resposta: cada indicador citado é comparado com o valor do sistema e cada número
-//      escrito nos insights precisa existir entre os fatos. O que não confere é sinalizado na tela.
-//   4. Tudo é gravado em analise_ia, indicador_dashboard e insight_ia.
-//   Se o Ollama estiver desligado ou falhar, a análise é gerada por regras fixas (modo sem IA), no mesmo formato.
 const express = require('express');
 const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');

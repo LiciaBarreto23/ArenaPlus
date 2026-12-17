@@ -1,15 +1,4 @@
 // Assistente da arena (IA): chat do administrador para perguntar sobre o que aconteceu na arena.
-// Ex.: "Houve alguma ocorrência nas reservas de ontem?", "Algum cliente pediu para fazer uma confraternização?"
-//
-// Como funciona:
-//   1. A pergunta define o período consultado ("ontem", "semana passada", "12/11", "em novembro"…). Sem período,
-//      usa os últimos 30 dias e os próximos 7.
-//   2. O servidor busca no banco, só da arena do administrador, as reservas, ocorrências, bloqueios e mensagens dos
-//      clientes desse período e monta um texto compacto com esses DADOS.
-//   3. Os dados + a conversa vão para o modelo local no Ollama, com a instrução de responder só com base neles.
-//      A resposta volta em partes (streaming) para aparecer na tela enquanto é escrita.
-//   4. Sem Ollama, o assistente faz uma busca simples por palavras e lista os registros encontrados.
-// Nada sai do computador: o modelo roda localmente.
 const express = require('express');
 const db = require('./db');
 const { exigirAuth, exigirPerfil } = require('./auth');

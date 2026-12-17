@@ -1,8 +1,3 @@
-// Regras de funcionamento e preço de uma quadra (usadas na reserva online, no balcão, no dashboard e no script de teste).
-//   - dias_semana: dias em que a quadra fica disponível ('0123456'; 0 = domingo … 6 = sábado).
-//   - quadra_preco: preços especiais por faixa de horário e dias da semana (ex.: happy hour de seg a sex, 14h–17h).
-//   Cada hora da reserva é cobrada pelo preço da faixa que cobre aquela hora; fora das faixas, vale o preço normal.
-// A mesma regra existe no navegador (public/js/app.js) para mostrar o valor antes de confirmar.
 const db = require('./db');
 
 const NOMES_DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
